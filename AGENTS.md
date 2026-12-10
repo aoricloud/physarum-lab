@@ -64,3 +64,7 @@ limites, dans `MODELE.md`.
     scénarios, avant et après, sont identiques).
 12. **Une main ne touche que les fichiers de sa tâche.** Le test d'une tâche suivante échouera : c'est voulu, et elle
     ne fait pas le travail de cette tâche pour le faire passer.
+13. **Le module WebAssembly suit le calcul** : une PR qui change ce que calcule `src/` reconstruit `docs/physarum.wasm`
+    dans la même PR, par la commande et la copie écrites dans `src/vitrine.rs` (« Le module WebAssembly »).
+    `tests/etape_5_module.rs` le fait tourner avec Node et le compare au code natif (sans Node et hors CI, il passe sans
+    rien comparer).
