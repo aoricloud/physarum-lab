@@ -255,7 +255,7 @@
 //! 2. quand tout le reste est bon mais qu'il y a au moins un `stimulus` **sans** `agent` : la ligne de la **première
 //!    directive restante** du fichier (la première de `scenario.directives`), comme pour une directive manquante (ce
 //!    point vient après ceux des tubes et des réseaux : un scénario à qui il manque `pas` rend la même ligne, la
-//!    première) ;
+//!    première ; et **avant** le point 3 : sans `agent`, un `stimulus` hors du plan rend aussi la première) ;
 //! 3. après toutes les erreurs de `labyrinthe::construire` (et, pour un réseau, des autres nourritures) : le premier
 //!    `stimulus` du fichier dont le nœud n'est pas dans le plan (muré, ou séparé du puits ou de la 2e nourriture par
 //!    les murs) rend sa propre ligne.
@@ -408,178 +408,10 @@ pub enum ErreurLancer {
 /// module) : rien d'autre n'est calculé alors. `ErreurLancer::Calcul(t)` si le pas numéro `t` des tubes échoue (voir «
 /// Un calcul qui s'arrête »). Dans les deux cas, aucune sortie.
 pub fn lancer(scenario: &Scenario, graine: u64) -> Result<Sortie, ErreurLancer> {
-    // Sans aucune directive restante, c'est l'étape 0 : la grille seule, rien à simuler.
-    if scenario.directives.is_empty() {
-        return Ok(lancer_grille_seule(scenario, graine));
-    }
-
-    // Les directives des tubes ou celles d'un réseau, vérifiées avant tout calcul.
-    match lire_directives(&scenario.directives, &scenario.grille)? {
-        Demande::Tubes(demande) => lancer_tubes(scenario, &demande, graine),
-        Demande::Reseau(demande) => lancer_reseau(scenario, &demande, graine),
-    }
-}
-
-/// Un scénario de tubes : la simulation, puis l'état `PHYSAR01`, les mesures et l'aperçu.
-fn lancer_tubes(scenario: &Scenario, demande: &TubesDemandes, graine: u64) -> Result<Sortie, ErreurLancer> {
-    // Le graphe du plan : les murs retirés, la composante du puits gardée, les coûts d'étage appliqués.
-    let plan = construire(&scenario.grille, &demande.murs, &demande.couts, demande.source, demande.puits).map_err(
-        |erreur| match erreur {
-            ErreurLabyrinthe::PuitsMure => ErreurLancer::DirectiveInconnue(demande.ligne_puits),
-            _ => ErreurLancer::DirectiveInconnue(demande.ligne_source),
-        },
-    )?;
-    // La mémoire : un `stimulus` sans `agent` (après les erreurs du plan), puis un `stimulus` hors du plan.
-    if !demande.stimuli.is_empty() && demande.agent.is_none() {
-        return Err(ErreurLancer::DirectiveInconnue(premiere_ligne(scenario)));
-    }
-    let stimuli = placer_stimuli(&plan, &demande.stimuli)?;
-    let graphe = plan.graphe;
-    let (source, puits) = (plan.source, plan.puits);
-
-    // Avec un agent, la simulation, l'état `PHYSAR03`, les mesures et l'aperçu changent (voir plus bas).
-    if let Some(agent) = &demande.agent {
-        return lancer_tubes_agent(demande, agent, &graphe, source, puits, &stimuli, graine);
-    }
-
-    // La simulation : le générateur tout juste amorcé, les tubes au hasard, puis `nombre` pas de longueur `h`.
-    let mut alea = Alea::new(graine);
-    let mut tubes = Tubes::au_hasard(&graphe, &mut alea);
-    let mut mesures = String::from("temps,pression,vifs,longueur\n");
-    for t in 0..demande.nombre {
-        // La ligne `t` décrit l'état juste avant le pas `t` ; sa pression est celle que ce pas calcule.
-        let (vifs, longueur) = tubes_vifs(&graphe, tubes.conductivites(), 0.5);
-        let etat = tubes.avancer(&graphe, source, puits, 1.0, demande.h).map_err(|_| ErreurLancer::Calcul(t))?;
-        let pression = etat.pressions[source];
-        mesures.push_str(&format!("{t},{pression:.9},{vifs},{longueur:.6}\n"));
-    }
-
-    // L'écriture canonique de l'état avec tubes, après les `nombre` pas.
-    let mut octets = Vec::new();
-    octets.extend_from_slice(b"PHYSAR01");
-    octets.extend_from_slice(&graphe.octets());
-    octets.extend_from_slice(&(source as u32).to_le_bytes());
-    octets.extend_from_slice(&(puits as u32).to_le_bytes());
-    octets.extend_from_slice(&demande.nombre.to_le_bytes());
-    octets.extend_from_slice(&demande.h.to_bits().to_le_bytes());
-    for &conductivite in tubes.conductivites() {
-        octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
-    }
-    octets.extend_from_slice(&alea.octets());
-    let empreinte = sha256_hex(&octets);
-
-    // L'aperçu : l'échelle `512 / TL` ramenée entre 1 et 8 (division entière), la référence 1.0 (le débit).
-    let (tl, _th) = treillis(&graphe);
-    let echelle = (512 / tl).clamp(1, 8);
-    let image = apercu_tubes(&graphe, tubes.conductivites(), 1.0, echelle);
-    let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
-
-    Ok(Sortie { empreinte, mesures, apercu })
-}
-
-/// Un scénario de réseau : la simulation, puis l'état `PHYSAR02`, les mesures et l'aperçu.
-fn lancer_reseau(scenario: &Scenario, demande: &ReseauDemande, graine: u64) -> Result<Sortie, ErreurLancer> {
-    // Le graphe du plan, construit entre la 1re et la 2e nourriture.
-    let (premiere, deuxieme) = (demande.nourritures[0], demande.nourritures[1]);
-    let plan =
-        construire(&scenario.grille, &demande.murs, &demande.couts, premiere.1, deuxieme.1).map_err(|erreur| {
-            match erreur {
-                ErreurLabyrinthe::PuitsMure => ErreurLancer::DirectiveInconnue(deuxieme.0),
-                _ => ErreurLancer::DirectiveInconnue(premiere.0),
-            }
-        })?;
-    // Les autres nourritures : la première qui n'est pas un nœud du plan rend sa propre ligne.
-    let mut du_plan: Vec<usize> = Vec::with_capacity(demande.nourritures.len());
-    for &(ligne, indice) in &demande.nourritures {
-        match plan.noeuds[indice] {
-            Some(noeud) => du_plan.push(noeud),
-            None => return Err(ErreurLancer::DirectiveInconnue(ligne)),
-        }
-    }
-    // La mémoire : un `stimulus` sans `agent` (après les erreurs du plan et des nourritures), puis un `stimulus` hors
-    // du plan.
-    if !demande.stimuli.is_empty() && demande.agent.is_none() {
-        return Err(ErreurLancer::DirectiveInconnue(premiere_ligne(scenario)));
-    }
-    let stimuli = placer_stimuli(&plan, &demande.stimuli)?;
-    let graphe = plan.graphe;
-
-    // Avec un agent, la simulation, l'état `PHYSAR03`, les mesures et l'aperçu changent (voir plus bas).
-    if let Some(agent) = &demande.agent {
-        return lancer_reseau_agent(demande, agent, &graphe, &du_plan, &stimuli, graine);
-    }
-
-    // La simulation : le générateur tout juste amorcé, les conductivités de départ, puis `nombre` pas.
-    let mut alea = Alea::new(graine);
-    let mut reseau = Reseau::au_hasard(&graphe, &mut alea, du_plan.clone(), demande.debit, demande.loi)
-        .expect("les nourritures et le débit d'un plan vérifié sont valides");
-    let mut mesures = String::from("temps,source,puits,pression,vifs,longueur\n");
-    for t in 0..demande.nombre {
-        // La ligne `t` décrit les conductivités juste avant le pas `t`.
-        let (vifs, longueur) = tubes_vifs(&graphe, reseau.conductivites(), SEUIL_VIF);
-        let pas = reseau.avancer(&graphe, &mut alea, demande.h).map_err(|_| ErreurLancer::Calcul(t))?;
-        let rang = |noeud: usize| du_plan.iter().position(|&n| n == noeud).expect("une nourriture tirée");
-        let (i, j) = (rang(pas.source), rang(pas.puits));
-        let pression = pas.etat.pressions[pas.source];
-        mesures.push_str(&format!("{t},{i},{j},{pression:.9},{vifs},{longueur:.6}\n"));
-    }
-
-    // L'écriture canonique de l'état d'un réseau, après les `nombre` pas.
-    let mut octets = Vec::new();
-    octets.extend_from_slice(b"PHYSAR02");
-    octets.extend_from_slice(&graphe.octets());
-    octets.extend_from_slice(&(du_plan.len() as u32).to_le_bytes());
-    for &noeud in &du_plan {
-        octets.extend_from_slice(&(noeud as u32).to_le_bytes());
-    }
-    octets.extend_from_slice(&demande.debit.to_bits().to_le_bytes());
-    octets.push(match demande.loi {
-        Loi::Lineaire => 0,
-        Loi::Sigmoide => 1,
-    });
-    octets.extend_from_slice(&demande.nombre.to_le_bytes());
-    octets.extend_from_slice(&demande.h.to_bits().to_le_bytes());
-    for &conductivite in reseau.conductivites() {
-        octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
-    }
-    octets.extend_from_slice(&alea.octets());
-    let empreinte = sha256_hex(&octets);
-
-    // L'aperçu : la référence `f(I0)`, l'échelle `512 / TL` ramenée entre 1 et 8.
-    let (tl, _th) = treillis(&graphe);
-    let echelle = (512 / tl).clamp(1, 8);
-    let image = apercu_reseau(&graphe, reseau.conductivites(), &du_plan, demande.loi.valeur(demande.debit), echelle);
-    let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
-
-    Ok(Sortie { empreinte, mesures, apercu })
-}
-
-/// Un scénario sans aucune directive restante : l'étape 0 (la grille seule, la graine, rien à simuler).
-fn lancer_grille_seule(scenario: &Scenario, graine: u64) -> Sortie {
-    let graphe = scenario.grille.graphe().expect("la grille d'un scénario lu donne toujours un graphe");
-
-    // L'écriture canonique de l'état : l'étiquette, le graphe, puis la graine tout juste amorcée.
-    let mut octets = Vec::new();
-    octets.extend_from_slice(b"PHYSAR00");
-    octets.extend_from_slice(&graphe.octets());
-    octets.extend_from_slice(&Alea::new(graine).octets());
-    let empreinte = sha256_hex(&octets);
-
-    // Les mesures : l'en-tête, puis une ligne, la longueur en six décimales.
-    let mesures = format!(
-        "temps,noeuds,aretes,longueur\n0,{},{},{:.6}\n",
-        graphe.nb_noeuds(),
-        graphe.nb_aretes(),
-        graphe.longueur_totale()
-    );
-
-    // L'aperçu : l'échelle `512 / TL` ramenée entre 1 et 8 (division entière).
-    let (tl, _th) = treillis(&graphe);
-    let echelle = (512 / tl).clamp(1, 8);
-    let image = apercu_graphe(&graphe, echelle);
-    let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
-
-    Sortie { empreinte, mesures, apercu }
+    // Un seul code de simulation : celui du déroulé, mené au bout.
+    let mut deroule = Deroule::new(scenario, graine)?;
+    while deroule.avancer()? {}
+    Ok(deroule.sortie().expect("un déroulé mené au bout, sans arrêt, a une sortie"))
 }
 
 /// Les valeurs des trois directives des tubes, une fois vérifiées.
@@ -1036,173 +868,9 @@ fn apports(stimuli: &[StimPlan], t: u32) -> Vec<(usize, f64)> {
         .collect()
 }
 
-/// Un scénario de **tubes avec agent** : la simulation couplée, puis l'état `PHYSAR03`, les mesures et l'aperçu.
-fn lancer_tubes_agent(
-    demande: &TubesDemandes,
-    agent: &AgentReglage,
-    graphe: &Graphe,
-    source: usize,
-    puits: usize,
-    stimuli: &[StimPlan],
-    graine: u64,
-) -> Result<Sortie, ErreurLancer> {
-    let couplage = Couplage { force: agent.alpha, saturation: agent.c0 };
-    let transport = Transport { diffusion: agent.kappa, perte: agent.k };
-
-    // La simulation : le générateur tout juste amorcé, la mémoire au hasard, puis `nombre` pas couplés.
-    let mut alea = Alea::new(graine);
-    let mut memoire = Memoire::au_hasard(graphe, &mut alea);
-    let mut mesures = String::from("temps,pression,vifs,longueur,masse\n");
-    for t in 0..demande.nombre {
-        // La ligne `t` décrit l'état juste avant le pas `t` ; sa pression est celle que ce pas calcule.
-        let (vifs, longueur) = tubes_vifs(graphe, memoire.conductivites(), 0.5);
-        let masse = memoire.agent().masse();
-        let pas = memoire
-            .avancer(graphe, source, puits, 1.0, Loi::Lineaire, &couplage, &transport, &apports(stimuli, t), demande.h)
-            .map_err(|_| ErreurLancer::Calcul(t))?;
-        let pression = pas.etat.pressions[source];
-        mesures.push_str(&format!("{t},{pression:.9},{vifs},{longueur:.6},{masse:.9}\n"));
-    }
-
-    // L'écriture canonique de l'état avec agent, après les `nombre` pas.
-    let mut octets = Vec::new();
-    octets.extend_from_slice(b"PHYSAR03");
-    octets.extend_from_slice(&graphe.octets());
-    octets.push(0); // la famille : des tubes
-    octets.extend_from_slice(&2_u32.to_le_bytes());
-    octets.extend_from_slice(&(source as u32).to_le_bytes());
-    octets.extend_from_slice(&(puits as u32).to_le_bytes());
-    octets.extend_from_slice(&1.0_f64.to_bits().to_le_bytes());
-    octets.push(0); // la loi : lineaire
-    octets.extend_from_slice(&demande.nombre.to_le_bytes());
-    octets.extend_from_slice(&demande.h.to_bits().to_le_bytes());
-    for valeur in [agent.alpha, agent.c0, agent.kappa, agent.k] {
-        octets.extend_from_slice(&valeur.to_bits().to_le_bytes());
-    }
-    octets.extend_from_slice(&(stimuli.len() as u32).to_le_bytes());
-    for stimulus in stimuli {
-        octets.extend_from_slice(&(stimulus.noeud as u32).to_le_bytes());
-        octets.extend_from_slice(&stimulus.debit.to_bits().to_le_bytes());
-        octets.extend_from_slice(&stimulus.debut.to_le_bytes());
-        octets.extend_from_slice(&stimulus.fin.to_le_bytes());
-    }
-    for &conductivite in memoire.conductivites() {
-        octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
-    }
-    for &concentration in memoire.agent().concentrations() {
-        octets.extend_from_slice(&concentration.to_bits().to_le_bytes());
-    }
-    octets.extend_from_slice(&alea.octets());
-    let empreinte = sha256_hex(&octets);
-
-    // L'aperçu : la référence des tubes 1.0 (le débit), celle de l'agent et la même règle d'échelle.
-    let (tl, _th) = treillis(graphe);
-    let echelle = (512 / tl).clamp(1, 8);
-    let reference = reference_agent(memoire.agent().concentrations());
-    let image =
-        apercu_souvenir(graphe, memoire.conductivites(), memoire.agent().concentrations(), 1.0, reference, echelle);
-    let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
-
-    Ok(Sortie { empreinte, mesures, apercu })
-}
-
-/// Un scénario de **réseau avec agent** : la simulation couplée, puis l'état `PHYSAR03`, les mesures et l'aperçu.
-fn lancer_reseau_agent(
-    demande: &ReseauDemande,
-    agent: &AgentReglage,
-    graphe: &Graphe,
-    nourritures: &[usize],
-    stimuli: &[StimPlan],
-    graine: u64,
-) -> Result<Sortie, ErreurLancer> {
-    let couplage = Couplage { force: agent.alpha, saturation: agent.c0 };
-    let transport = Transport { diffusion: agent.kappa, perte: agent.k };
-
-    // La simulation : le générateur tout juste amorcé, la mémoire au hasard, puis `nombre` pas couplés (la paire est
-    // tirée à chaque pas, avant `avancer`).
-    let mut alea = Alea::new(graine);
-    let mut memoire = Memoire::au_hasard(graphe, &mut alea);
-    let mut mesures = String::from("temps,source,puits,pression,vifs,longueur,masse\n");
-    for t in 0..demande.nombre {
-        // La ligne `t` décrit les conductivités juste avant le pas `t`.
-        let (vifs, longueur) = tubes_vifs(graphe, memoire.conductivites(), SEUIL_VIF);
-        let masse = memoire.agent().masse();
-        let (i, j) = tirer_paire(&mut alea, nourritures.len());
-        let source = nourritures[i];
-        let puits = nourritures[j];
-        let pas = memoire
-            .avancer(
-                graphe,
-                source,
-                puits,
-                demande.debit,
-                demande.loi,
-                &couplage,
-                &transport,
-                &apports(stimuli, t),
-                demande.h,
-            )
-            .map_err(|_| ErreurLancer::Calcul(t))?;
-        let pression = pas.etat.pressions[source];
-        mesures.push_str(&format!("{t},{i},{j},{pression:.9},{vifs},{longueur:.6},{masse:.9}\n"));
-    }
-
-    // L'écriture canonique de l'état avec agent, après les `nombre` pas.
-    let mut octets = Vec::new();
-    octets.extend_from_slice(b"PHYSAR03");
-    octets.extend_from_slice(&graphe.octets());
-    octets.push(1); // la famille : un réseau
-    octets.extend_from_slice(&(nourritures.len() as u32).to_le_bytes());
-    for &noeud in nourritures {
-        octets.extend_from_slice(&(noeud as u32).to_le_bytes());
-    }
-    octets.extend_from_slice(&demande.debit.to_bits().to_le_bytes());
-    octets.push(match demande.loi {
-        Loi::Lineaire => 0,
-        Loi::Sigmoide => 1,
-    });
-    octets.extend_from_slice(&demande.nombre.to_le_bytes());
-    octets.extend_from_slice(&demande.h.to_bits().to_le_bytes());
-    for valeur in [agent.alpha, agent.c0, agent.kappa, agent.k] {
-        octets.extend_from_slice(&valeur.to_bits().to_le_bytes());
-    }
-    octets.extend_from_slice(&(stimuli.len() as u32).to_le_bytes());
-    for stimulus in stimuli {
-        octets.extend_from_slice(&(stimulus.noeud as u32).to_le_bytes());
-        octets.extend_from_slice(&stimulus.debit.to_bits().to_le_bytes());
-        octets.extend_from_slice(&stimulus.debut.to_le_bytes());
-        octets.extend_from_slice(&stimulus.fin.to_le_bytes());
-    }
-    for &conductivite in memoire.conductivites() {
-        octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
-    }
-    for &concentration in memoire.agent().concentrations() {
-        octets.extend_from_slice(&concentration.to_bits().to_le_bytes());
-    }
-    octets.extend_from_slice(&alea.octets());
-    let empreinte = sha256_hex(&octets);
-
-    // L'aperçu : la référence `f(I0)` pour les tubes, celle de l'agent et la même règle d'échelle.
-    let (tl, _th) = treillis(graphe);
-    let echelle = (512 / tl).clamp(1, 8);
-    let reference = reference_agent(memoire.agent().concentrations());
-    let image = apercu_souvenir(
-        graphe,
-        memoire.conductivites(),
-        memoire.agent().concentrations(),
-        demande.loi.valeur(demande.debit),
-        reference,
-        echelle,
-    );
-    let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
-
-    Ok(Sortie { empreinte, mesures, apercu })
-}
-
 // Étape 5 : le déroulé pas à pas
 
 /// Ce que simule un déroulé : rien (la grille seule), des tubes, un réseau, ou l'un des deux avec un agent.
-#[allow(dead_code)]
 enum Moteur {
     /// La grille seule : zéro pas.
     Grille,
@@ -1217,7 +885,6 @@ enum Moteur {
 
 /// Un lancer joué pas à pas (voir « Le déroulé pas à pas » dans la documentation du module) : le même calcul que
 /// [`lancer`], arrêté entre deux pas pour qu'on le regarde.
-#[allow(dead_code)]
 pub struct Deroule {
     grille: Grille,
     graphe: Graphe,
@@ -1239,9 +906,147 @@ impl Deroule {
     /// # Erreurs
     ///
     /// Celles de [`lancer`] avant le premier pas : `ErreurLancer::DirectiveInconnue(ligne)` (voir « Les erreurs »).
-    #[allow(unused_variables)]
     pub fn new(scenario: &Scenario, graine: u64) -> Result<Deroule, ErreurLancer> {
-        todo!()
+        let grille = scenario.grille;
+
+        // Sans aucune directive restante, c'est l'étape 0 : la grille seule, rien à simuler.
+        if scenario.directives.is_empty() {
+            let graphe = grille.graphe().expect("la grille d'un scénario lu donne toujours un graphe");
+            let mesures = format!(
+                "temps,noeuds,aretes,longueur\n0,{},{},{:.6}\n",
+                graphe.nb_noeuds(),
+                graphe.nb_aretes(),
+                graphe.longueur_totale()
+            );
+            return Ok(Deroule {
+                grille,
+                graphe,
+                murs: Vec::new(),
+                nourritures: Vec::new(),
+                nombre: 0,
+                h: 0.0,
+                temps: 0,
+                alea: Alea::new(graine),
+                mesures,
+                moteur: Moteur::Grille,
+                dernier: None,
+                arret: None,
+            });
+        }
+
+        // Les directives des tubes ou celles d'un réseau, vérifiées avant tout calcul.
+        match lire_directives(&scenario.directives, &grille)? {
+            Demande::Tubes(demande) => {
+                // Le graphe du plan : les murs retirés, la composante du puits gardée, les coûts d'étage appliqués.
+                let plan = construire(&grille, &demande.murs, &demande.couts, demande.source, demande.puits).map_err(
+                    |erreur| match erreur {
+                        ErreurLabyrinthe::PuitsMure => ErreurLancer::DirectiveInconnue(demande.ligne_puits),
+                        _ => ErreurLancer::DirectiveInconnue(demande.ligne_source),
+                    },
+                )?;
+                // La mémoire : un `stimulus` sans `agent` (après les erreurs du plan), puis un `stimulus` hors du plan.
+                if !demande.stimuli.is_empty() && demande.agent.is_none() {
+                    return Err(ErreurLancer::DirectiveInconnue(premiere_ligne(scenario)));
+                }
+                let stimuli = placer_stimuli(&plan, &demande.stimuli)?;
+                let nourritures = vec![plan.source, plan.puits];
+                let graphe = plan.graphe;
+
+                let mut alea = Alea::new(graine);
+                let (moteur, entete) = match demande.agent {
+                    Some(reglage) => (
+                        Moteur::Memoire {
+                            memoire: Memoire::au_hasard(&graphe, &mut alea),
+                            reseau: false,
+                            debit: 1.0,
+                            loi: Loi::Lineaire,
+                            reglage,
+                            stimuli,
+                        },
+                        "temps,pression,vifs,longueur,masse\n",
+                    ),
+                    None => (Moteur::Tubes(Tubes::au_hasard(&graphe, &mut alea)), "temps,pression,vifs,longueur\n"),
+                };
+                Ok(Deroule {
+                    grille,
+                    graphe,
+                    murs: demande.murs,
+                    nourritures,
+                    nombre: demande.nombre,
+                    h: demande.h,
+                    temps: 0,
+                    alea,
+                    mesures: String::from(entete),
+                    moteur,
+                    dernier: None,
+                    arret: None,
+                })
+            }
+            Demande::Reseau(demande) => {
+                // Le graphe du plan, construit entre la 1re et la 2e nourriture.
+                let (premiere, deuxieme) = (demande.nourritures[0], demande.nourritures[1]);
+                let plan =
+                    construire(&grille, &demande.murs, &demande.couts, premiere.1, deuxieme.1).map_err(|erreur| {
+                        match erreur {
+                            ErreurLabyrinthe::PuitsMure => ErreurLancer::DirectiveInconnue(deuxieme.0),
+                            _ => ErreurLancer::DirectiveInconnue(premiere.0),
+                        }
+                    })?;
+                // Les autres nourritures : la première qui n'est pas un nœud du plan rend sa propre ligne.
+                let mut du_plan: Vec<usize> = Vec::with_capacity(demande.nourritures.len());
+                for &(ligne, indice) in &demande.nourritures {
+                    match plan.noeuds[indice] {
+                        Some(noeud) => du_plan.push(noeud),
+                        None => return Err(ErreurLancer::DirectiveInconnue(ligne)),
+                    }
+                }
+                // La mémoire : un `stimulus` sans `agent` (après les erreurs du plan et des nourritures), puis un
+                // `stimulus` hors du plan.
+                if !demande.stimuli.is_empty() && demande.agent.is_none() {
+                    return Err(ErreurLancer::DirectiveInconnue(premiere_ligne(scenario)));
+                }
+                let stimuli = placer_stimuli(&plan, &demande.stimuli)?;
+                let graphe = plan.graphe;
+
+                let mut alea = Alea::new(graine);
+                let (moteur, entete) = match demande.agent {
+                    Some(reglage) => (
+                        Moteur::Memoire {
+                            memoire: Memoire::au_hasard(&graphe, &mut alea),
+                            reseau: true,
+                            debit: demande.debit,
+                            loi: demande.loi,
+                            reglage,
+                            stimuli,
+                        },
+                        "temps,source,puits,pression,vifs,longueur,masse\n",
+                    ),
+                    None => (
+                        Moteur::Reseau {
+                            reseau: Reseau::au_hasard(&graphe, &mut alea, du_plan.clone(), demande.debit, demande.loi)
+                                .expect("les nourritures et le débit d'un plan vérifié sont valides"),
+                            debit: demande.debit,
+                            loi: demande.loi,
+                        },
+                        "temps,source,puits,pression,vifs,longueur\n",
+                    ),
+                };
+                Ok(Deroule {
+                    grille,
+                    graphe,
+                    murs: demande.murs,
+                    nourritures: du_plan,
+                    nombre: demande.nombre,
+                    h: demande.h,
+                    temps: 0,
+                    alea,
+                    mesures: String::from(entete),
+                    moteur,
+                    dernier: None,
+                    arret: None,
+                })
+            }
+        }
     }
 
     /// Joue un pas (voir « Le déroulé pas à pas ») : `Ok(true)` s'il a été joué, `Ok(false)` si le déroulé était déjà
@@ -1252,68 +1057,255 @@ impl Deroule {
     /// `ErreurLancer::Calcul(t)` si le pas `t` échoue : tout reste celui d'avant ce pas (le générateur compris), et
     /// chaque appel suivant rend la même erreur.
     pub fn avancer(&mut self) -> Result<bool, ErreurLancer> {
-        todo!()
+        if let Some(erreur) = self.arret {
+            return Err(erreur);
+        }
+        let t = self.temps;
+        if t >= self.nombre {
+            return Ok(false);
+        }
+        let echec = ErreurLancer::Calcul(t);
+        let h = self.h;
+        let graphe = &self.graphe;
+        let (ligne, pas) = match &mut self.moteur {
+            Moteur::Grille => return Ok(false),
+            Moteur::Tubes(tubes) => {
+                // La ligne `t` décrit l'état juste avant le pas `t` ; sa pression est celle que ce pas calcule.
+                let (vifs, longueur) = tubes_vifs(graphe, tubes.conductivites(), 0.5);
+                let (source, puits) = (self.nourritures[0], self.nourritures[1]);
+                let etat = tubes.avancer(graphe, source, puits, 1.0, h).map_err(|_| echec);
+                match etat {
+                    Ok(etat) => {
+                        let pression = etat.pressions[source];
+                        (format!("{t},{pression:.9},{vifs},{longueur:.6}\n"), (source, puits, etat))
+                    }
+                    Err(erreur) => {
+                        self.arret = Some(erreur);
+                        return Err(erreur);
+                    }
+                }
+            }
+            Moteur::Reseau { reseau, .. } => {
+                // La ligne `t` décrit les conductivités juste avant le pas `t`.
+                let (vifs, longueur) = tubes_vifs(graphe, reseau.conductivites(), SEUIL_VIF);
+                // `Reseau::avancer` ne touche à `alea` que si le pas réussit.
+                match reseau.avancer(graphe, &mut self.alea, h) {
+                    Ok(pas) => {
+                        let nourritures = &self.nourritures;
+                        let rang = |noeud: usize| nourritures.iter().position(|&n| n == noeud).expect("une nourriture");
+                        let (i, j) = (rang(pas.source), rang(pas.puits));
+                        let pression = pas.etat.pressions[pas.source];
+                        (format!("{t},{i},{j},{pression:.9},{vifs},{longueur:.6}\n"), (pas.source, pas.puits, pas.etat))
+                    }
+                    Err(_) => {
+                        self.arret = Some(echec);
+                        return Err(echec);
+                    }
+                }
+            }
+            Moteur::Memoire { memoire, reseau, debit, loi, reglage, stimuli } => {
+                let couplage = Couplage { force: reglage.alpha, saturation: reglage.c0 };
+                let transport = Transport { diffusion: reglage.kappa, perte: reglage.k };
+                let seuil = if *reseau { SEUIL_VIF } else { 0.5 };
+                // La ligne `t` décrit l'état juste avant le pas `t`.
+                let (vifs, longueur) = tubes_vifs(graphe, memoire.conductivites(), seuil);
+                let masse = memoire.agent().masse();
+                // Un réseau tire sa paire avant `avancer`, sur une copie : recopiée seulement si le pas réussit.
+                let mut copie = self.alea.clone();
+                let (i, j) = if *reseau { tirer_paire(&mut copie, self.nourritures.len()) } else { (0, 1) };
+                let (source, puits) = (self.nourritures[i], self.nourritures[j]);
+                let resultat = memoire.avancer(
+                    graphe,
+                    source,
+                    puits,
+                    *debit,
+                    *loi,
+                    &couplage,
+                    &transport,
+                    &apports(stimuli, t),
+                    h,
+                );
+                match resultat {
+                    Ok(pas) => {
+                        self.alea = copie;
+                        let pression = pas.etat.pressions[source];
+                        let ligne = if *reseau {
+                            format!("{t},{i},{j},{pression:.9},{vifs},{longueur:.6},{masse:.9}\n")
+                        } else {
+                            format!("{t},{pression:.9},{vifs},{longueur:.6},{masse:.9}\n")
+                        };
+                        (ligne, (source, puits, pas.etat))
+                    }
+                    Err(_) => {
+                        self.arret = Some(echec);
+                        return Err(echec);
+                    }
+                }
+            }
+        };
+        self.mesures.push_str(&ligne);
+        self.dernier = Some(pas);
+        self.temps = t + 1;
+        Ok(true)
     }
 
     /// Le nombre de pas déjà joués, de 0 à [`Deroule::nombre`].
     pub fn temps(&self) -> u32 {
-        todo!()
+        self.temps
     }
 
     /// Le nombre de pas du scénario (0 pour la grille seule).
     pub fn nombre(&self) -> u32 {
-        todo!()
+        self.nombre
     }
 
     /// La grille du scénario.
     pub fn grille(&self) -> &Grille {
-        todo!()
+        &self.grille
     }
 
     /// Le graphe du plan (pour la grille seule : `grille.graphe()`).
     pub fn graphe(&self) -> &Graphe {
-        todo!()
+        &self.graphe
     }
 
     /// Les murs du scénario, dans l'ordre du fichier.
     pub fn murs(&self) -> &[Mur] {
-        todo!()
+        &self.murs
     }
 
     /// Les nourritures, des indices de nœud du plan : `[source, puits]` pour des tubes, par rang pour un réseau, rien
     /// pour la grille seule.
     pub fn nourritures(&self) -> &[usize] {
-        todo!()
+        &self.nourritures
     }
 
     /// Les conductivités actuelles, une par arête du plan (vide pour la grille seule).
     pub fn conductivites(&self) -> &[f64] {
-        todo!()
+        match &self.moteur {
+            Moteur::Grille => &[],
+            Moteur::Tubes(tubes) => tubes.conductivites(),
+            Moteur::Reseau { reseau, .. } => reseau.conductivites(),
+            Moteur::Memoire { memoire, .. } => memoire.conductivites(),
+        }
     }
 
     /// Les concentrations actuelles de l'agent, une par nœud du plan ; `None` sans agent.
     pub fn concentrations(&self) -> Option<&[f64]> {
-        todo!()
+        match &self.moteur {
+            Moteur::Memoire { memoire, .. } => Some(memoire.agent().concentrations()),
+            _ => None,
+        }
     }
 
     /// Le dernier pas joué : sa source, son puits et son `Etat` (pressions et flux calculés avec les conductivités
     /// d'avant le pas) ; `None` avant le premier pas.
     pub fn dernier_pas(&self) -> Option<(usize, usize, &crate::tubes::Etat)> {
-        todo!()
+        self.dernier.as_ref().map(|(source, puits, etat)| (*source, *puits, etat))
     }
 
     /// `Some(ErreurLancer::Calcul(t))` une fois le déroulé arrêté par le pas `t`, sinon `None`.
     pub fn arret(&self) -> Option<ErreurLancer> {
-        todo!()
+        self.arret
     }
 
     /// L'empreinte de l'état actuel : 64 chiffres hexadécimaux minuscules (voir « Le déroulé pas à pas »).
     pub fn empreinte(&self) -> String {
-        todo!()
+        let mut octets = Vec::new();
+        match &self.moteur {
+            Moteur::Grille => {
+                octets.extend_from_slice(b"PHYSAR00");
+                octets.extend_from_slice(&self.graphe.octets());
+            }
+            Moteur::Tubes(tubes) => {
+                octets.extend_from_slice(b"PHYSAR01");
+                octets.extend_from_slice(&self.graphe.octets());
+                octets.extend_from_slice(&(self.nourritures[0] as u32).to_le_bytes());
+                octets.extend_from_slice(&(self.nourritures[1] as u32).to_le_bytes());
+                octets.extend_from_slice(&self.nombre.to_le_bytes());
+                octets.extend_from_slice(&self.h.to_bits().to_le_bytes());
+                for &conductivite in tubes.conductivites() {
+                    octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
+                }
+            }
+            Moteur::Reseau { reseau, debit, loi } => {
+                octets.extend_from_slice(b"PHYSAR02");
+                octets.extend_from_slice(&self.graphe.octets());
+                octets.extend_from_slice(&(self.nourritures.len() as u32).to_le_bytes());
+                for &noeud in &self.nourritures {
+                    octets.extend_from_slice(&(noeud as u32).to_le_bytes());
+                }
+                octets.extend_from_slice(&debit.to_bits().to_le_bytes());
+                octets.push(match loi {
+                    Loi::Lineaire => 0,
+                    Loi::Sigmoide => 1,
+                });
+                octets.extend_from_slice(&self.nombre.to_le_bytes());
+                octets.extend_from_slice(&self.h.to_bits().to_le_bytes());
+                for &conductivite in reseau.conductivites() {
+                    octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
+                }
+            }
+            Moteur::Memoire { memoire, reseau, debit, loi, reglage, stimuli } => {
+                octets.extend_from_slice(b"PHYSAR03");
+                octets.extend_from_slice(&self.graphe.octets());
+                octets.push(u8::from(*reseau)); // la famille : 0 pour des tubes, 1 pour un réseau
+                octets.extend_from_slice(&(self.nourritures.len() as u32).to_le_bytes());
+                for &noeud in &self.nourritures {
+                    octets.extend_from_slice(&(noeud as u32).to_le_bytes());
+                }
+                octets.extend_from_slice(&debit.to_bits().to_le_bytes());
+                octets.push(match loi {
+                    Loi::Lineaire => 0,
+                    Loi::Sigmoide => 1,
+                });
+                octets.extend_from_slice(&self.nombre.to_le_bytes());
+                octets.extend_from_slice(&self.h.to_bits().to_le_bytes());
+                for valeur in [reglage.alpha, reglage.c0, reglage.kappa, reglage.k] {
+                    octets.extend_from_slice(&valeur.to_bits().to_le_bytes());
+                }
+                octets.extend_from_slice(&(stimuli.len() as u32).to_le_bytes());
+                for stimulus in stimuli {
+                    octets.extend_from_slice(&(stimulus.noeud as u32).to_le_bytes());
+                    octets.extend_from_slice(&stimulus.debit.to_bits().to_le_bytes());
+                    octets.extend_from_slice(&stimulus.debut.to_le_bytes());
+                    octets.extend_from_slice(&stimulus.fin.to_le_bytes());
+                }
+                for &conductivite in memoire.conductivites() {
+                    octets.extend_from_slice(&conductivite.to_bits().to_le_bytes());
+                }
+                for &concentration in memoire.agent().concentrations() {
+                    octets.extend_from_slice(&concentration.to_bits().to_le_bytes());
+                }
+            }
+        }
+        octets.extend_from_slice(&self.alea.octets());
+        sha256_hex(&octets)
     }
 
     /// La sortie de [`lancer`] quand le déroulé est au bout (`temps() == nombre()`, sans arrêt) ; sinon `None`.
     pub fn sortie(&self) -> Option<Sortie> {
-        todo!()
+        if self.arret.is_some() || self.temps < self.nombre {
+            return None;
+        }
+        // L'aperçu : l'échelle `512 / TL` ramenée entre 1 et 8 (division entière).
+        let graphe = &self.graphe;
+        let (tl, _th) = treillis(graphe);
+        let echelle = (512 / tl).clamp(1, 8);
+        let image = match &self.moteur {
+            Moteur::Grille => apercu_graphe(graphe, echelle),
+            Moteur::Tubes(tubes) => apercu_tubes(graphe, tubes.conductivites(), 1.0, echelle),
+            Moteur::Reseau { reseau, debit, loi } => {
+                apercu_reseau(graphe, reseau.conductivites(), &self.nourritures, loi.valeur(*debit), echelle)
+            }
+            Moteur::Memoire { memoire, reseau, debit, loi, .. } => {
+                let reference_tubes = if *reseau { loi.valeur(*debit) } else { 1.0 };
+                let concentrations = memoire.agent().concentrations();
+                let reference = reference_agent(concentrations);
+                apercu_souvenir(graphe, memoire.conductivites(), concentrations, reference_tubes, reference, echelle)
+            }
+        };
+        let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
+        Some(Sortie { empreinte: self.empreinte(), mesures: self.mesures.clone(), apercu })
     }
 }
