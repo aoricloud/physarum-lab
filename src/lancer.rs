@@ -324,6 +324,41 @@
 //! `0.0`) si elle est `> 0.0`, sinon `1.0` ; `echelle` la même règle que plus haut. C'est la tache d'agent sur les
 //! tubes.
 //!
+//! # Le déroulé pas à pas (étape 5)
+//!
+//! [`lancer`] mène un [`Deroule`] au bout : `Deroule::new(scenario, graine)`, puis `avancer()` jusqu'à ce qu'il rende
+//! `Ok(false)`, puis `sortie()`. Il n'y a qu'un seul code de simulation, celui du déroulé : un lancer et un déroulé
+//! mené au bout donnent la même sortie, octet pour octet. Le déroulé sert à qui veut voir l'état **entre deux pas**
+//! (la vitrine, `crate::vitrine`) : la géométrie, les conductivités, les pressions et les flux du dernier pas, les
+//! concentrations de l'agent.
+//!
+//! - `Deroule::new(scenario, graine)` fait tout ce que [`lancer`] fait **avant** le premier pas, dans le même ordre, et
+//!   rend les mêmes erreurs `ErreurLancer::DirectiveInconnue(ligne)` (voir « Les erreurs ») : la lecture des
+//!   directives, le plan, les stimuli, puis le générateur `Alea::new(graine)` et l'état de départ : avec un `agent`,
+//!   la mémoire seule au hasard (`Memoire::au_hasard`) ; sinon les tubes (`Tubes::au_hasard`) ou le réseau
+//!   (`Reseau::au_hasard`). Un scénario sans directive (l'étape 0) donne un déroulé de **zéro** pas.
+//! - `avancer()` joue le pas numéro `temps()` exactement comme [`lancer`] le joue (la ligne de mesures d'avant le pas,
+//!   le tirage de la paire pour un réseau, les apports des stimuli), puis `temps()` grandit de 1 : il rend `Ok(true)`.
+//!   Quand `temps() == nombre()`, il ne fait rien et rend `Ok(false)`. Si le pas `t` échoue, il rend
+//!   `Err(ErreurLancer::Calcul(t))` et **tout** reste celui d'avant ce pas, le générateur compris (même si la paire
+//!   d'un réseau était déjà tirée) : les conductivités, les concentrations, les mesures, le dernier pas et
+//!   l'empreinte ne bougent pas. Le déroulé est alors **arrêté** : chaque appel suivant rend la même erreur, sans rien
+//!   changer.
+//! - `temps()` (de 0 à `nombre()`), `nombre()` (le `nombre` de la directive `pas`, 0 pour la grille seule), `grille()`
+//!   (la grille du scénario), `graphe()` (le graphe du **plan** : les murs retirés, seule la composante du puits gardée
+//!   (pour un réseau, celle de la 2e nourriture), ses nœuds renumérotés ; pour la grille seule, `grille.graphe()`),
+//!   `murs()` (les murs du scénario, dans l'ordre du fichier), `nourritures()` (des indices de nœud du plan :
+//!   `[source, puits]` pour des tubes, les nourritures par rang pour un réseau, rien pour la grille seule) et `arret()`
+//!   (`Some(ErreurLancer::Calcul(t))` une fois arrêté, sinon `None`).
+//! - `conductivites()` : les conductivités actuelles, une par arête (vide pour la grille seule). `concentrations()` :
+//!   celles de l'agent, une par nœud, `None` sans agent. `dernier_pas()` : la source, le puits et l'`Etat` (pressions
+//!   et flux, calculés avec les conductivités **d'avant** le pas) du dernier pas joué, `None` avant le premier.
+//! - `empreinte()` : le SHA-256 de l'écriture canonique de l'état **actuel**, écrite comme plus haut pour sa famille
+//!   (`PHYSAR00` à `PHYSAR03` ; pour les familles qui les écrivent, le `nombre` et le `h` du scénario, quel que soit
+//!   `temps()`). Quand `temps() == nombre()`, c'est l'empreinte de [`lancer`].
+//! - `sortie()` : la [`Sortie`] de [`lancer`] (empreinte, mesures, aperçu) quand le déroulé est au bout
+//!   (`temps() == nombre()`, sans arrêt), sinon `None`.
+//!
 //! # Le binaire `physarum`
 //!
 //! `physarum lancer <scénario> --graine <n> --sortie <dossier>` (voir `src/main.rs`) lit le fichier de scénario,
@@ -1162,4 +1197,123 @@ fn lancer_reseau_agent(
     let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
 
     Ok(Sortie { empreinte, mesures, apercu })
+}
+
+// Étape 5 : le déroulé pas à pas
+
+/// Ce que simule un déroulé : rien (la grille seule), des tubes, un réseau, ou l'un des deux avec un agent.
+#[allow(dead_code)]
+enum Moteur {
+    /// La grille seule : zéro pas.
+    Grille,
+    /// Des tubes entre la source et le puits (`nourritures()[0]` et `nourritures()[1]`), au débit 1.
+    Tubes(Tubes),
+    /// Un réseau entre ses nourritures, sa paire tirée à chaque pas.
+    Reseau { reseau: Reseau, debit: f64, loi: Loi },
+    /// Des tubes (`reseau == false`, débit 1, loi linéaire) ou un réseau, avec l'agent de la directive `agent` et les
+    /// stimuli placés sur le plan.
+    Memoire { memoire: Memoire, reseau: bool, debit: f64, loi: Loi, reglage: AgentReglage, stimuli: Vec<StimPlan> },
+}
+
+/// Un lancer joué pas à pas (voir « Le déroulé pas à pas » dans la documentation du module) : le même calcul que
+/// [`lancer`], arrêté entre deux pas pour qu'on le regarde.
+#[allow(dead_code)]
+pub struct Deroule {
+    grille: Grille,
+    graphe: Graphe,
+    murs: Vec<Mur>,
+    nourritures: Vec<usize>,
+    nombre: u32,
+    h: f64,
+    temps: u32,
+    alea: Alea,
+    mesures: String,
+    moteur: Moteur,
+    dernier: Option<(usize, usize, crate::tubes::Etat)>,
+    arret: Option<ErreurLancer>,
+}
+
+impl Deroule {
+    /// Prépare le lancer de ce scénario avec cette graine, sans jouer aucun pas (voir « Le déroulé pas à pas »).
+    ///
+    /// # Erreurs
+    ///
+    /// Celles de [`lancer`] avant le premier pas : `ErreurLancer::DirectiveInconnue(ligne)` (voir « Les erreurs »).
+    #[allow(unused_variables)]
+    pub fn new(scenario: &Scenario, graine: u64) -> Result<Deroule, ErreurLancer> {
+        todo!()
+    }
+
+    /// Joue un pas (voir « Le déroulé pas à pas ») : `Ok(true)` s'il a été joué, `Ok(false)` si le déroulé était déjà
+    /// au bout (rien n'a changé).
+    ///
+    /// # Erreurs
+    ///
+    /// `ErreurLancer::Calcul(t)` si le pas `t` échoue : tout reste celui d'avant ce pas (le générateur compris), et
+    /// chaque appel suivant rend la même erreur.
+    pub fn avancer(&mut self) -> Result<bool, ErreurLancer> {
+        todo!()
+    }
+
+    /// Le nombre de pas déjà joués, de 0 à [`Deroule::nombre`].
+    pub fn temps(&self) -> u32 {
+        todo!()
+    }
+
+    /// Le nombre de pas du scénario (0 pour la grille seule).
+    pub fn nombre(&self) -> u32 {
+        todo!()
+    }
+
+    /// La grille du scénario.
+    pub fn grille(&self) -> &Grille {
+        todo!()
+    }
+
+    /// Le graphe du plan (pour la grille seule : `grille.graphe()`).
+    pub fn graphe(&self) -> &Graphe {
+        todo!()
+    }
+
+    /// Les murs du scénario, dans l'ordre du fichier.
+    pub fn murs(&self) -> &[Mur] {
+        todo!()
+    }
+
+    /// Les nourritures, des indices de nœud du plan : `[source, puits]` pour des tubes, par rang pour un réseau, rien
+    /// pour la grille seule.
+    pub fn nourritures(&self) -> &[usize] {
+        todo!()
+    }
+
+    /// Les conductivités actuelles, une par arête du plan (vide pour la grille seule).
+    pub fn conductivites(&self) -> &[f64] {
+        todo!()
+    }
+
+    /// Les concentrations actuelles de l'agent, une par nœud du plan ; `None` sans agent.
+    pub fn concentrations(&self) -> Option<&[f64]> {
+        todo!()
+    }
+
+    /// Le dernier pas joué : sa source, son puits et son `Etat` (pressions et flux calculés avec les conductivités
+    /// d'avant le pas) ; `None` avant le premier pas.
+    pub fn dernier_pas(&self) -> Option<(usize, usize, &crate::tubes::Etat)> {
+        todo!()
+    }
+
+    /// `Some(ErreurLancer::Calcul(t))` une fois le déroulé arrêté par le pas `t`, sinon `None`.
+    pub fn arret(&self) -> Option<ErreurLancer> {
+        todo!()
+    }
+
+    /// L'empreinte de l'état actuel : 64 chiffres hexadécimaux minuscules (voir « Le déroulé pas à pas »).
+    pub fn empreinte(&self) -> String {
+        todo!()
+    }
+
+    /// La sortie de [`lancer`] quand le déroulé est au bout (`temps() == nombre()`, sans arrêt) ; sinon `None`.
+    pub fn sortie(&self) -> Option<Sortie> {
+        todo!()
+    }
 }
