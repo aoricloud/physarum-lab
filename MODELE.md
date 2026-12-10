@@ -505,3 +505,53 @@ pas.
   des 50 n'est pas une borne pour d'autres graines (une graine des tests est tombée sous ce pire).
 - **Le supplément de l'article, les durées réelles et les tubes d'un vrai blob** : non lus, non comparés. Aucune mesure
   n'a été faite sur des tubes de diamètres variables : `D` est ici une conductivité sans dimension.
+
+## Étape 5 (le module) : le simulateur dans le navigateur
+
+Rien de neuf ne se simule ici : l'étape ouvre le calcul des étapes 0 à 2 **pas à pas** et le met à la disposition
+d'une page web, par un module WebAssembly. La page n'est pas dans cette étape. Les valeurs attendues de ses tests,
+chacune avec sa source, sont dans `references/etape-5-valeurs.md`.
+
+### Un seul calcul : `lancer::Deroule`
+
+`lancer` est devenu une boucle sur un **déroulé** : `Deroule::new` prépare le lancer (les directives, le plan, l'état de
+départ), `avancer` joue un pas, `sortie` rend ce que `lancer` rendait. Il n'y a pas de seconde copie de la simulation
+pour la page : le module et le binaire font tourner le même code. Entre deux pas, le déroulé montre l'état tel quel : la
+géométrie du plan, les conductivités, les pressions et les flux du dernier pas, les concentrations de l'agent, et
+l'empreinte de l'état actuel. Les tests des étapes 0 à 2, laissés tels quels, passent encore sur ce seul calcul : les
+empreintes, les mesures et les aperçus qu'ils contrôlent n'ont pas changé.
+
+### Le module : `vitrine`
+
+Trente-trois fonctions exportées, qui ne prennent et ne rendent que des nombres : démarrer un des huit scénarios du
+dépôt avec une graine de 64 bits, avancer de `n` pas, puis lire la géométrie un élément à la fois, et l'état un par un
+ou d'un bloc (un tableau entier copié dans la mémoire du module). **Le module donne l'état, jamais une image** : le
+dessin, ses couleurs, l'épaisseur d'un tube et ses seuils sont l'affaire de la page. La doc de `vitrine` exige qu'aucune
+fonction ne panique : un appel absurde rend une valeur hors de portée ou un code, dits dans la doc ; les tests en
+essaient (pas tous les appels possibles).
+
+### Pourquoi les mêmes bits
+
+Le calcul n'emploie que les opérations exactes de `f64` que permet la règle 2 de `AGENTS.md` (`+ - * /`, `sqrt`, `abs`,
+`min`, `max`, les comparaisons…), dans l'ordre que donne la doc de chaque fonction. IEEE 754 fixe leur résultat au bit
+près ; WebAssembly les exécute selon IEEE 754 (hors des bits d'un NaN, que les tests ne comparent pas). Le module
+donne donc les mêmes nombres que le binaire sous Linux et sous Windows. Les tests le constatent dans Node : pour les
+huit scénarios, à des pas choisis, avec une graine (trois pour le labyrinthe), chaque conductivité, flux, pression et
+concentration, et l'empreinte, sont ceux du code natif, bit pour bit, et les empreintes de référence du dépôt sont
+atteintes dans le module.
+
+### Ce que cette étape n'établit pas
+
+- **Aucun navigateur n'a fait tourner le module** : seul le moteur WebAssembly de Node (la version 20 sur la machine du
+  banc ; le dépôt ne fixe pas celle de la CI). Chrome et Node emploient tous deux V8, pas forcément dans la même
+  version ; Firefox et Safari n'ont pas été essayés. L'égalité des bits ailleurs repose sur IEEE 754, pas sur une
+  mesure.
+- **Aucune page n'est dans le dépôt** : `docs/` ne contient que le module. Rien ici ne vérifie un dessin, une légende ou
+  un téléphone.
+- **Le module commité peut prendre du retard** sur le code : la CI ne le reconstruit pas (elle n'installe pas la cible
+  WebAssembly). Les tests le font tourner avec Node et le comparent au code natif ; sans Node, ils échouent si la
+  variable `CI` est définie (comme dans la CI), et sinon passent sans rien comparer. Un module en retard sur un calcul
+  que les huit scénarios jouent, aux pas et aux graines des tests, donne d'autres nombres et échoue. Un changement qui
+  ne touche que ce que les tests ne lisent pas passerait.
+- **Seuls les huit scénarios du dépôt** sont dans le module ; on ne pose pas encore la nourriture ni le sel à la main
+  (la suite de l'étape 5).
