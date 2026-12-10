@@ -128,216 +128,323 @@
 //! (les 64 chiffres hexadécimaux lus par tranches de 8, gros-boutistes). Au bout du scénario, c'est celle de
 //! `lancer::lancer` et du binaire `physarum`. Hors de portée (`i >= 8`) ou rien de démarré : `0`.
 
+use std::sync::{Mutex, MutexGuard};
+
+use crate::lancer::{Deroule, ErreurLancer};
+use crate::scenario::lire_scenario;
+
+/// Les huit scénarios embarqués, dans l'ordre de la table de la doc.
+const SCENARIOS: [&str; 8] = [
+    include_str!("../scenarios/labyrinthe.txt"),
+    include_str!("../scenarios/chemin.txt"),
+    include_str!("../scenarios/reseau.txt"),
+    include_str!("../scenarios/souvenir.txt"),
+    include_str!("../scenarios/etages.txt"),
+    include_str!("../scenarios/etages-pont.txt"),
+    include_str!("../scenarios/etages-cher.txt"),
+    include_str!("../scenarios/grille.txt"),
+];
+
+/// Les genres de tampons : conductivités, flux, pressions, concentrations.
+const GENRES: usize = 4;
+
+/// L'état global de la vitrine : le déroulé et un tampon de copie par genre.
+struct Vitrine {
+    deroule: Deroule,
+    tampons: [Vec<f64>; GENRES],
+}
+
+/// Le seul état global, `None` tant que rien n'est démarré.
+static ETAT: Mutex<Option<Vitrine>> = Mutex::new(None);
+
+/// Prend le verrou ; un verrou empoisonné se reprend.
+fn verrou() -> MutexGuard<'static, Option<Vitrine>> {
+    ETAT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Lit une valeur dans le déroulé, ou rend `defaut` si rien n'est démarré.
+fn lire<T>(defaut: T, f: impl FnOnce(&Deroule) -> T) -> T {
+    match verrou().as_ref() {
+        Some(v) => f(&v.deroule),
+        None => defaut,
+    }
+}
+
+/// Un entier de la page, ou `u32::MAX` s'il n'y tient pas.
+fn en_u32<T: TryInto<u32>>(valeur: T) -> u32 {
+    valeur.try_into().unwrap_or(u32::MAX)
+}
+
+/// Un indice de la page, ou `None` s'il ne tient pas dans un `usize`.
+fn indice(i: u32) -> Option<usize> {
+    usize::try_from(i).ok()
+}
+
+/// Copie un tableau dans le tampon du genre `genre` et rend son adresse, ou 0 s'il n'y a rien à copier.
+fn copier(genre: usize, valeurs: impl FnOnce(&Deroule) -> Option<Vec<f64>>) -> u32 {
+    let mut garde = verrou();
+    let Some(v) = garde.as_mut() else {
+        return 0;
+    };
+    let copie = valeurs(&v.deroule).unwrap_or_default();
+    let Some(tampon) = v.tampons.get_mut(genre) else {
+        return 0;
+    };
+    *tampon = copie;
+    if tampon.is_empty() { 0 } else { tampon.as_ptr() as usize as u32 }
+}
+
 /// Le nombre de scénarios embarqués : 8.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_nb_scenarios() -> u32 {
-    todo!()
+    en_u32(SCENARIOS.len())
 }
 
 /// Démarre le scénario `scenario` avec la graine `graine_haute * 2^32 + graine_basse` : `0` démarré, `1` numéro hors
 /// de portée, `2` refusé (voir « Démarrer, avancer »).
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_demarrer(scenario: u32, graine_haute: u32, graine_basse: u32) -> u32 {
-    todo!()
+    let Some(texte) = indice(scenario).and_then(|s| SCENARIOS.get(s)) else {
+        return 1;
+    };
+    let Ok(lu) = lire_scenario(texte) else {
+        return 2;
+    };
+    let graine = (u64::from(graine_haute) << 32) | u64::from(graine_basse);
+    let Ok(deroule) = Deroule::new(&lu, graine) else {
+        return 2;
+    };
+    *verrou() = Some(Vitrine { deroule, tampons: Default::default() });
+    0
 }
 
 /// Joue au plus `n` pas et rend le nombre de pas joués (voir « Démarrer, avancer »).
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_avancer(n: u32) -> u32 {
-    todo!()
+    let mut garde = verrou();
+    let Some(v) = garde.as_mut() else {
+        return 0;
+    };
+    let mut joues = 0_u32;
+    while joues < n {
+        match v.deroule.avancer() {
+            Ok(true) => joues += 1,
+            _ => break,
+        }
+    }
+    joues
 }
 
 /// `0` rien de démarré, `1` en cours, `2` au bout, `3` arrêté par un pas qui a échoué.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_etat() -> u32 {
-    todo!()
+    lire(0, |d| {
+        if d.arret().is_some() {
+            3
+        } else if d.temps() >= d.nombre() {
+            2
+        } else {
+            1
+        }
+    })
 }
 
 /// Le numéro du pas qui a arrêté le déroulé, sinon `u32::MAX`.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_pas_arret() -> u32 {
-    todo!()
+    lire(u32::MAX, |d| match d.arret() {
+        Some(ErreurLancer::Calcul(t)) => t,
+        _ => u32::MAX,
+    })
 }
 
 /// Le nombre de pas joués (0 si rien n'est démarré).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_temps() -> u32 {
-    todo!()
+    lire(0, |d| d.temps())
 }
 
 /// Le nombre de pas du scénario (0 si rien n'est démarré).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_duree() -> u32 {
-    todo!()
+    lire(0, |d| d.nombre())
 }
 
 /// La largeur de la grille du scénario.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_largeur() -> u32 {
-    todo!()
+    lire(0, |d| d.grille().largeur)
 }
 
 /// La hauteur de la grille du scénario.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_hauteur() -> u32 {
-    todo!()
+    lire(0, |d| d.grille().hauteur)
 }
 
 /// Le nombre d'étages de la grille du scénario.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_etages() -> u32 {
-    todo!()
+    lire(0, |d| d.grille().etages)
 }
 
 /// Le nombre de nœuds du plan.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_nb_noeuds() -> u32 {
-    todo!()
+    lire(0, |d| en_u32(d.graphe().nb_noeuds()))
 }
 
 /// La colonne du nœud `i` du plan, ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_noeud_x(i: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| indice(i).and_then(|i| d.graphe().noeuds().get(i)).map_or(u32::MAX, |n| en_u32(n.x)))
 }
 
 /// La ligne du nœud `i` du plan, ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_noeud_y(i: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| indice(i).and_then(|i| d.graphe().noeuds().get(i)).map_or(u32::MAX, |n| en_u32(n.y)))
 }
 
 /// L'étage du nœud `i` du plan, ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_noeud_etage(i: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| indice(i).and_then(|i| d.graphe().noeuds().get(i)).map_or(u32::MAX, |n| n.etage))
 }
 
 /// Le nombre d'arêtes du plan.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_nb_aretes() -> u32 {
-    todo!()
+    lire(0, |d| en_u32(d.graphe().nb_aretes()))
 }
 
 /// Le premier bout (le plus petit) de l'arête `e`, ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_arete_a(e: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| indice(e).and_then(|e| d.graphe().aretes().get(e)).map_or(u32::MAX, |a| en_u32(a.a)))
 }
 
 /// Le second bout (le plus grand) de l'arête `e`, ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_arete_b(e: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| indice(e).and_then(|e| d.graphe().aretes().get(e)).map_or(u32::MAX, |a| en_u32(a.b)))
 }
 
 /// La longueur de l'arête `e`, ou `NaN`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_longueur(e: u32) -> f64 {
-    todo!()
+    lire(f64::NAN, |d| indice(e).and_then(|e| d.graphe().aretes().get(e)).map_or(f64::NAN, |a| a.longueur))
 }
 
 /// Le nombre de nourritures (la source et le puits pour des tubes).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_nb_nourritures() -> u32 {
-    todo!()
+    lire(0, |d| en_u32(d.nourritures().len()))
 }
 
 /// La nourriture de rang `k`, un indice de nœud du plan, ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_nourriture(k: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| indice(k).and_then(|k| d.nourritures().get(k)).map_or(u32::MAX, |&n| en_u32(n)))
 }
 
 /// Le nombre de murs du scénario.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_nb_murs() -> u32 {
-    todo!()
+    lire(0, |d| en_u32(d.murs().len()))
 }
 
 /// Le nombre `k` du mur `i` (0 `x0`, 1 `y0`, 2 `x1`, 3 `y1`, 4 l'étage), ou `u32::MAX`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_mur(i: u32, k: u32) -> u32 {
-    todo!()
+    lire(u32::MAX, |d| {
+        let Some(m) = indice(i).and_then(|i| d.murs().get(i)) else {
+            return u32::MAX;
+        };
+        match k {
+            0 => m.x0,
+            1 => m.y0,
+            2 => m.x1,
+            3 => m.y1,
+            4 => m.etage,
+            _ => u32::MAX,
+        }
+    })
 }
 
 /// La conductivité actuelle de l'arête `e`, ou `NaN`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_conductivite(e: u32) -> f64 {
-    todo!()
+    lire(f64::NAN, |d| indice(e).and_then(|e| d.conductivites().get(e)).map_or(f64::NAN, |&c| c))
 }
 
 /// Le flux de l'arête `e` au dernier pas, ou `NaN`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_flux(e: u32) -> f64 {
-    todo!()
+    lire(f64::NAN, |d| {
+        let flux = d.dernier_pas().map(|(_, _, etat)| &etat.flux);
+        flux.and_then(|f| indice(e).and_then(|e| f.get(e))).map_or(f64::NAN, |&x| x)
+    })
 }
 
 /// La pression du nœud `i` au dernier pas, ou `NaN`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_pression(i: u32) -> f64 {
-    todo!()
+    lire(f64::NAN, |d| {
+        let pressions = d.dernier_pas().map(|(_, _, etat)| &etat.pressions);
+        pressions.and_then(|p| indice(i).and_then(|i| p.get(i))).map_or(f64::NAN, |&x| x)
+    })
 }
 
 /// La source du dernier pas, ou `u32::MAX`.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_source_du_pas() -> u32 {
-    todo!()
+    lire(u32::MAX, |d| d.dernier_pas().map_or(u32::MAX, |(source, _, _)| en_u32(source)))
 }
 
 /// Le puits du dernier pas, ou `u32::MAX`.
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_puits_du_pas() -> u32 {
-    todo!()
+    lire(u32::MAX, |d| d.dernier_pas().map_or(u32::MAX, |(_, puits, _)| en_u32(puits)))
 }
 
 /// La concentration actuelle de l'agent au nœud `i`, ou `NaN`.
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_concentration(i: u32) -> f64 {
-    todo!()
+    lire(f64::NAN, |d| d.concentrations().and_then(|c| indice(i).and_then(|i| c.get(i))).map_or(f64::NAN, |&x| x))
 }
 
 /// Copie les conductivités dans leur tampon et rend son adresse, ou 0 (voir « D'un bloc »).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_copier_conductivites() -> u32 {
-    todo!()
+    copier(0, |d| Some(d.conductivites().to_vec()))
 }
 
 /// Copie les flux du dernier pas dans leur tampon et rend son adresse, ou 0 (voir « D'un bloc »).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_copier_flux() -> u32 {
-    todo!()
+    copier(1, |d| d.dernier_pas().map(|(_, _, etat)| etat.flux.clone()))
 }
 
 /// Copie les pressions du dernier pas dans leur tampon et rend son adresse, ou 0 (voir « D'un bloc »).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_copier_pressions() -> u32 {
-    todo!()
+    copier(2, |d| d.dernier_pas().map(|(_, _, etat)| etat.pressions.clone()))
 }
 
 /// Copie les concentrations de l'agent dans leur tampon et rend son adresse, ou 0 (voir « D'un bloc »).
 #[unsafe(no_mangle)]
 pub extern "C" fn physarum_copier_concentrations() -> u32 {
-    todo!()
+    copier(3, |d| d.concentrations().map(<[f64]>::to_vec))
 }
 
 /// Le mot `i` (0 à 7) de l'empreinte de l'état actuel, ou 0 (voir « L'empreinte »).
 #[unsafe(no_mangle)]
-#[allow(unused_variables)]
 pub extern "C" fn physarum_empreinte_mot(i: u32) -> u32 {
-    todo!()
+    lire(0, |d| {
+        let Some(debut) = indice(i).filter(|&i| i < 8).map(|i| 8 * i) else {
+            return 0;
+        };
+        d.empreinte().get(debut..debut + 8).and_then(|mot| u32::from_str_radix(mot, 16).ok()).unwrap_or(0)
+    })
 }
