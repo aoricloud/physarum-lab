@@ -1,0 +1,129 @@
+/* La page de Physarum Lab, d'après le guide des vitrines (le spécimen, « A seul ») : un fond de pierre noire, le
+   citron du banc pour son trait, l'or réservé au sceau de Lydite. La scène plein écran en trois bandes (la marque en
+   haut, le spécimen au milieu, la légende en bas), puis « Comment on le sait » sous la scène. Un seul thème, sombre. */
+:root {
+  --pierre: #0B0D10;
+  --ardoise: #14171C;
+  --filet: #262B32;
+  --craie: #F1EEE6;
+  --cendre: #8E969F;
+  --panneau: #08090C;
+  --accent: #DDE35A;
+  --or: #E8B931;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: "EB Garamond", ui-serif, "New York", "Iowan Old Style", Charter, "Bitstream Charter", Georgia, Cambria, "Noto Serif", serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Roboto Mono", "Noto Sans Mono", monospace;
+  --m: 32px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { background: var(--pierre); color: var(--craie); }
+body { margin: 0; font-family: var(--sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: var(--craie); text-decoration-color: rgb(241 238 230 / 0.35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+button { font: inherit; color: inherit; }
+code { font: 0.86em var(--mono); color: var(--craie); }
+
+/* ---------- la marque ---------- */
+.no { font: 500 11.5px/1.2 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--cendre);
+  display: flex; align-items: center; gap: 8px; margin: 0; }
+.no svg { width: 15px; height: 15px; flex: none; color: var(--accent); }
+h1 { font: 700 clamp(24px, 1.1vw + 16px, 36px)/1.1 var(--sans); letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
+.these { font: 400 15.5px/1.45 var(--sans); color: rgb(241 238 230 / 0.78); margin: 0; max-width: 64ch; text-wrap: pretty; }
+.depot { font: 400 12.5px/1 var(--mono); color: var(--cendre); text-decoration: none; white-space: nowrap; }
+.depot:hover { color: var(--craie); }
+.filet-nom { width: 28px; height: 2px; background: var(--accent); border-radius: 1px; }
+
+/* ---------- la légende ---------- */
+.fig { font: italic 400 18px/1.4 var(--serif); margin: 0; max-width: 64ch; text-wrap: pretty; }
+.fig i { font-style: normal; }
+.compteurs { font: 400 12.5px/1.4 var(--mono); color: var(--cendre); margin: 0; font-variant-numeric: tabular-nums; }
+.compteurs b { color: var(--craie); font-weight: 500; }
+.sceau { font: 400 13px/1.4 var(--sans); color: var(--cendre); margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sceau .dit { display: inline-flex; align-items: center; gap: 9px; color: var(--craie); }
+.trait { display: inline-block; width: 22px; height: 3px; border-radius: 2px; flex: none; transform: rotate(-6deg);
+  background: linear-gradient(90deg, var(--accent) 50%, rgb(0 0 0 / 0)); }
+.trait.vivant { animation: souffle 2.4s ease-in-out infinite; }
+.trait.or { background: linear-gradient(90deg, var(--or) 50%, rgb(0 0 0 / 0)); }
+@keyframes souffle { 50% { opacity: 0.4; } }
+.lydite { display: inline-flex; align-items: center; gap: 9px; color: var(--craie); text-decoration: none; }
+.lydite b { color: var(--or); font-weight: 600; }
+.lydite:hover { text-decoration: underline; text-decoration-color: var(--or); }
+.btn-reglages { font: 500 14px/1 var(--sans); color: var(--craie); background: rgb(20 23 28 / 0.78);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid var(--filet); border-radius: 4px;
+  padding: 11px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; cursor: pointer; white-space: nowrap; }
+.btn-reglages:hover { border-color: #3A414A; }
+.btn-reglages svg { width: 14px; height: 14px; }
+
+/* ---------- la scène ---------- */
+.scene { position: relative; height: 100svh; min-height: 560px; overflow: hidden; isolation: isolate; background: var(--pierre); }
+.scene > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+.scene::before, .scene::after { content: ""; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
+.scene::before { top: 0; height: 22%; background: linear-gradient(to bottom, rgb(11 13 16 / 0.85), rgb(11 13 16 / 0)); }
+.scene::after { bottom: 0; height: 34%; background: linear-gradient(to top, rgb(11 13 16 / 0.92), rgb(11 13 16 / 0)); }
+.scene .marque { position: absolute; z-index: 2; top: calc(var(--m) + env(safe-area-inset-top, 0px)); left: calc(var(--m) + env(safe-area-inset-left, 0px));
+  display: grid; gap: 8px; max-width: min(820px, 64vw); }
+.scene .depot { position: absolute; z-index: 2; top: calc(var(--m) + 2px + env(safe-area-inset-top, 0px)); right: calc(var(--m) + env(safe-area-inset-right, 0px)); }
+.scene .pied { position: absolute; z-index: 2; bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px));
+  left: calc(var(--m) + env(safe-area-inset-left, 0px)); right: calc(var(--m) + env(safe-area-inset-right, 0px));
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.scene .legende { display: grid; gap: 7px; min-width: 0; }
+.message { position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; padding: var(--m); margin: 0;
+  font: 400 15px/1.5 var(--sans); color: var(--craie); text-align: center; background: rgb(11 13 16 / 0.86); }
+[hidden] { display: none !important; }
+
+/* Le mode `?boucle` : la bande du milieu seule, sans texte, à la taille de l'enregistrement (720 × 450). */
+.boucle .scene { width: 720px; height: 450px; min-height: 0; }
+.boucle .scene::before, .boucle .scene::after, .boucle .marque, .boucle .depot, .boucle .pied, .boucle .sous-la-scene { display: none; }
+
+/* ---------- le tiroir des réglages ---------- */
+.voile { position: fixed; inset: 0; z-index: 19; background: rgb(0 0 0 / 0.45); }
+.tiroir { position: fixed; z-index: 20; top: 0; right: 0; bottom: 0; width: min(380px, 100vw); background: var(--ardoise);
+  border-left: 1px solid var(--filet); display: grid; align-content: start; gap: 18px; overflow: auto;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) 24px 24px;
+  transform: translateX(105%); transition: transform 0.28s cubic-bezier(.2,.7,.2,1); visibility: hidden; }
+.tiroir.ouvert { transform: none; visibility: visible; }
+.tiroir header { display: flex; justify-content: space-between; align-items: center; }
+.tiroir h2 { font: 600 17px/1.2 var(--sans); margin: 0; }
+.tiroir .fermer { border: 1px solid var(--filet); background: none; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.tiroir label { display: grid; gap: 6px; font-size: 13px; color: var(--cendre); }
+.tiroir select, .tiroir input[type="text"] { font: 400 15px var(--sans); color: var(--craie); background: var(--pierre); border: 1px solid var(--filet);
+  border-radius: 4px; padding: 10px 12px; width: 100%; }
+.tiroir input[type="range"] { width: 100%; accent-color: var(--accent); }
+.tiroir .rangee { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tiroir .rangee button { border: 1px solid var(--filet); background: var(--pierre); border-radius: 4px; padding: 11px; cursor: pointer; font-size: 14px; }
+.tiroir .rangee button.premier { background: var(--accent); color: #0B0D10; border-color: var(--accent); font-weight: 600; }
+.tiroir .mot { font-size: 12.5px; color: var(--cendre); border-top: 1px solid var(--filet); padding-top: 12px; margin: 0; }
+
+/* ---------- sous la scène ---------- */
+.sous-la-scene { border-top: 1px solid var(--filet); }
+.colonne { max-width: 1120px; margin: 0 auto; display: grid; gap: 22px; padding-block: 56px 72px;
+  padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); }
+.colonne h2 { font: 650 22px/1.2 var(--sans); letter-spacing: -0.01em; margin: 0; }
+.colonne p, .colonne li { font: 400 16px/1.6 var(--sans); color: rgb(241 238 230 / 0.82); margin: 0; max-width: 66ch; }
+.colonne ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.preuve { display: grid; gap: 10px; background: var(--panneau); border: 1px solid var(--filet); border-radius: 4px; padding: 18px 20px; }
+.preuve p { font: 400 13px/1.5 var(--mono); color: var(--cendre); max-width: none; overflow-wrap: anywhere; }
+.preuve b { color: var(--craie); font-weight: 500; }
+
+/* ---------- le téléphone ---------- */
+@media (max-width: 640px) {
+  :root { --m: 16px; }
+  h1 { font-size: 23px; }
+  .these { font-size: 14.5px; }
+  .fig { font-size: 16.5px; }
+  .scene { min-height: 600px; }
+  .scene .marque { max-width: none; right: var(--m); gap: 6px; }
+  .scene .depot { display: none; }
+  .scene .pied { flex-direction: column; align-items: stretch; gap: 12px; }
+  .btn-reglages { width: 100%; padding: 13px 16px; }
+  .colonne { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 56px; }
+  .tiroir { top: auto; left: 0; width: 100%; max-height: 74svh; border-left: 0; border-top: 1px solid var(--filet); border-radius: 4px 4px 0 0;
+    transform: translateY(105%); padding: 20px max(20px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trait.vivant { animation: none; }
+  .tiroir { transition: none; }
+}

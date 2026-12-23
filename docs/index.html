@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Physarum Lab — un blob sans cerveau trouve le plus court chemin</title>
+<meta name="description" content="Le réseau de tubes du blob se resserre sur le plus court chemin du labyrinthe de Nakagaki, refait sur une grille : d'après le modèle de Tero, Kobayashi et Nakagaki, calculé en direct dans le navigateur par le module WebAssembly du dépôt.">
+<meta property="og:title" content="Physarum Lab — un blob sans cerveau trouve le plus court chemin">
+<meta property="og:description" content="D'après le modèle de Tero, Kobayashi et Nakagaki, calculé en direct dans le navigateur.">
+<meta name="theme-color" content="#0B0D10">
+<link rel="stylesheet" href="polices.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main>
+  <section class="scene" id="scene" aria-label="Le spécimen">
+    <canvas id="specimen" aria-label="Le réseau de tubes du blob, qui se resserre sur le plus court chemin"></canvas>
+    <header class="marque">
+      <span class="filet-nom" aria-hidden="true"></span>
+      <p class="no"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12.5C7 12.5 6.5 3.5 10 3.5h2.5"/><circle cx="3.5" cy="12.5" r="2" fill="currentColor" stroke="none"/><circle cx="12.5" cy="3.5" r="2" fill="currentColor" stroke="none"/></svg> Planche III · Physarum Lab</p>
+      <h1>Un blob sans cerveau trouve le plus court chemin.</h1>
+      <p class="these">Ses tubes s'épaississent là où le courant passe et s'amincissent ailleurs : d'après le modèle de Tero, Kobayashi et Nakagaki, calculé dans votre navigateur.</p>
+    </header>
+    <a class="depot" href="https://github.com/aoricloud/physarum-lab">aoricloud/physarum-lab ↗</a>
+    <p class="message" id="message" hidden></p>
+    <footer class="pied">
+      <div class="legende">
+        <p class="fig" id="legende-fig">Labyrinthe de Nakagaki, Yamada et Tóth (<i>Nature</i>, 2000), sur notre grille de 41 × 29 cases ; un flocon d'avoine à chaque sortie.</p>
+        <p class="compteurs">pas <b id="pas">0</b> / <b id="duree">500</b> · <b id="tubes">0</b> tubes au-dessus de 0,1 · graine <b id="graine-lue">1</b> · <span id="legende-modele">modèle de Tero, Kobayashi et Nakagaki (2007)</span></p>
+        <p class="sceau"><span class="dit"><span class="trait vivant" id="trait"></span>Calculé en direct, dans ce navigateur, par le module du dépôt</span>
+          <a href="#comment-on-le-sait">Comment on le sait</a>
+          <a class="lydite" href="https://github.com/aoricloud/physarum-lab/pulls?q=is%3Apr+is%3Amerged+head%3Alydite%2F"><span class="trait or"></span><span><b>Built under Lydite</b> · 17 pull requests, each with a receipt ↗</span></a></p>
+      </div>
+      <button type="button" class="btn-reglages" id="ouvrir-reglages" aria-controls="tiroir">Réglages <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5l4 4 4-4"/></svg></button>
+    </footer>
+  </section>
+
+  <div class="sous-la-scene">
+    <section class="colonne" id="comment-on-le-sait" aria-labelledby="titre-preuve">
+      <h2 id="titre-preuve">Comment on le sait</h2>
+      <p>L'image est dessinée à partir du calcul, pas d'un enregistrement. La page charge le module WebAssembly du dépôt (<code>docs/physarum.wasm</code>), compilé depuis le même code Rust que le simulateur, et y lit, au fil du calcul, la conductivité de chaque tube ; elle n'en calcule rien, elle la dessine.</p>
+      <p>Le simulateur n'emploie que des opérations exactes sur les nombres à virgule (addition, soustraction, multiplication, division, racine carrée, et quelques autres comme la valeur absolue), dans un ordre fixé. Avec la même graine, il donne les mêmes nombres sous Linux et sous Windows : la CI du dépôt rejoue ses empreintes de référence sur les deux. Le module donne les mêmes nombres que le binaire aux pas et aux graines que les tests rejouent sous Node. Chaque état a une empreinte (SHA-256). Au bout du labyrinthe, la page compare celle que ce navigateur vient de calculer à celle du binaire natif :</p>
+      <div class="preuve" aria-live="polite">
+        <p>labyrinthe · graine <b id="preuve-graine">1</b> · pas <b id="preuve-pas">0</b> / 500</p>
+        <p>dans ce navigateur : <b id="empreinte">en cours</b></p>
+        <p>binaire natif : <b id="empreinte-native">dcdad07950dc6dbb0aaa141bc1bb7fe7c0bdbe309a1f4d75b0cbf2dcba213ded</b></p>
+        <p>verdict : <b id="verdict">en attente de la fin du calcul</b></p>
+      </div>
+      <h2>Ce que ce n'est pas</h2>
+      <ul>
+        <li>Un modèle, pas un blob vivant : le réseau est une grille de tubes, et le labyrinthe est notre lecture de l'expérience (deux anneaux à la suite), refaite sur notre grille, pas le dessin de l'article.</li>
+        <li>Un pas n'est pas une durée : le modèle n'a pas d'unité de temps, et la page règle son rythme, lent au début, pour qu'on voie mourir les impasses, puis plus rapide.</li>
+        <li>Ce que chaque étape établit, et ce qu'elle n'établit pas, est écrit dans <a href="https://github.com/aoricloud/physarum-lab/blob/main/MODELE.md">MODELE.md</a>.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<div class="voile" id="voile" hidden></div>
+<aside class="tiroir" id="tiroir" aria-label="Réglages">
+  <header><h2>Réglages</h2><button type="button" class="fermer" id="fermer-reglages">Fermer</button></header>
+  <label for="r-scenario">Scénario
+    <select id="r-scenario">
+      <option value="0">Le labyrinthe de Nakagaki</option>
+      <option value="1">La diagonale</option>
+      <option value="2">Six nourritures</option>
+      <option value="3">Le souvenir</option>
+    </select></label>
+  <label for="r-graine">Graine <input id="r-graine" type="text" inputmode="numeric" value="1" autocomplete="off" spellcheck="false"></label>
+  <label for="r-vitesse">Vitesse <input id="r-vitesse" type="range" min="1" max="8" value="4"></label>
+  <div class="rangee"><button type="button" class="premier" id="recommencer">Recommencer</button><button type="button" id="jusquau-bout">Jusqu'au bout</button></div>
+  <p class="mot" id="mot">La graine fixe le tirage de départ. La page compare son calcul à celui du binaire du dépôt au bout du labyrinthe, pour les graines 1, 2 et 3.</p>
+</aside>
+
+<template id="textes">
+  <p data-legende="0" data-modele="modèle de Tero, Kobayashi et Nakagaki (2007)">Labyrinthe de Nakagaki, Yamada et Tóth (<i>Nature</i>, 2000), sur notre grille de 41 × 29 cases ; un flocon d'avoine à chaque sortie.</p>
+  <p data-legende="1" data-modele="modèle de Tero, Kobayashi et Nakagaki (2007)">La diagonale : une nourriture à chaque bout de la diagonale d'une grille de 16 × 16 cases ; le réseau se resserre sur le plus court chemin.</p>
+  <p data-legende="2" data-modele="loi sigmoïde (γ = 2), d'après Tero et al. (2010)">Six nourritures sur une grille de 12 × 12 cases ; à chaque pas, deux d'entre elles sont tirées au hasard (Tero et al., <i>Science</i>, 2010, en esprit).</p>
+  <p data-legende="3" data-modele="loi sigmoïde (γ = 2), d'après Tero et al. (2010) ; agent porté par le flux, en esprit de Kramar et Alim (2021)">Le souvenir : un stimulus au-dessus du milieu, pendant les cent premiers pas, fait grossir un détour que la loi sigmoïde garde souvent quand il ne reste presque plus d'agent.</p>
+  <p data-texte="identiques">identiques, au bit près</p>
+  <p data-texte="differentes">différentes : ce navigateur ne calcule pas comme le binaire</p>
+  <p data-texte="sans-reference">rien à comparer pour cette graine</p>
+  <p data-texte="en-attente">en attente de la fin du calcul</p>
+  <p data-texte="en-cours">en cours</p>
+  <p data-texte="natif-absent">pas dans la page pour cette graine (graines 1, 2 et 3)</p>
+  <p data-texte="chargement">Le module de calcul n'a pas pu se charger dans ce navigateur.</p>
+  <p data-texte="refus">Le module refuse de démarrer ce scénario.</p>
+  <p data-texte="graine-refusee">La graine est un nombre entier, de 0 à 4294967295.</p>
+  <p data-texte="graine">La graine fixe le tirage de départ. La page compare son calcul à celui du binaire du dépôt au bout du labyrinthe, pour les graines 1, 2 et 3.</p>
+</template>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
