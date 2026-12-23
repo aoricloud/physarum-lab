@@ -54,7 +54,8 @@ limites, dans `MODELE.md`.
      « Ce que cela n'établit pas » dans `MODELE.md`.
 8. **Rien sous `.github/`** : la CI et la fusion restent à l'humain. **Aucun `.cargo/`** : la CI le refuse, car sa
    configuration peut changer ce que `cargo test` joue.
-9. **Les fonctionnalités et les modules sont déclarés d'avance** : `etape-0` à `etape-5` dans `Cargo.toml`, les modules
+9. **Les fonctionnalités et les modules sont déclarés d'avance** : `etape-0` à `etape-5`, puis `etape-5p` (la page),
+   dans `Cargo.toml`, les modules
    dans `src/lib.rs`. Une tâche d'une vague de code ajoute `etape-<n>` à `default` quand le plan le dit, et ne touche
    pas aux autres lignes de ces deux fichiers.
 10. **Le profil `dev` est optimisé** (`opt-level = 3` dans `Cargo.toml`) pour que les tests de simulation tournent vite :
@@ -68,3 +69,8 @@ limites, dans `MODELE.md`.
     dans la même PR, par la commande et la copie écrites dans `src/vitrine.rs` (« Le module WebAssembly »).
     `tests/etape_5_module.rs` le fait tourner avec Node et le compare au code natif (sans Node et hors CI, il passe sans
     rien comparer).
+14. **La page lit l'état du module par `docs/lecture.js` seulement** (la géométrie, les conductivités, les flux,
+    l'empreinte), sans DOM, que `tests/etape_5_page.rs` fait tourner avec Node ; `docs/app.js` démarre et avance le
+    module, lit son temps et sa durée, dessine, et ne calcule rien du modèle. Toutes les phrases de la page sont dans
+    `docs/index.html`. Rien n'y est chargé du dehors (ni police, ni script, ni adresse `http`), et l'or `#E8B931` n'y
+    marque que le sceau de Lydite.
