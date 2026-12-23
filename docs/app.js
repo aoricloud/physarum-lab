@@ -511,7 +511,8 @@ function image(now) {
     avecGrains = false;
   } else if (etat.mode === "instant") {
     cible = etat.cibleInstant;
-    avecGrains = false;
+    alpha = lisse(11.9, 12.4, instantSecondes);
+    avecGrains = true;
   }
   const res = avancer(cible);
   etat.montre = res.enRetard ? res.pasEntier : cible;
