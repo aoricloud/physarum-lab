@@ -15,6 +15,9 @@ let boucleDemandee = false;
 
 const GRAINES = [1, 2, 3];
 const VITESSES = [5, 10, 20, 40, 80, 160, 320, 640];
+const BANDES_DE_LUEUR = [[0.5, 0.66], [0.66, 0.8], [0.8, 0.92], [0.92, Infinity]];
+const FLOCON = [0.66, 0.46];
+const COEUR_DU_FLOCON = [0.36, 0.2];
 
 const etat = {
   mode: "attente",
@@ -36,6 +39,8 @@ const etat = {
   v: 5,
   cibleInstant: 0,
   montre: 0,
+  grains: null,
+  instantGrains: 0,
 };
 
 /* Petits acces DOM */
@@ -69,7 +74,7 @@ const RAMPE = [
 
 function couleurRampe(t) {
   if (t <= 0) {
-    return RAMPE[0];
+    return RAMPE[0].slice(1);
   }
   for (let i = 0; i < RAMPE.length - 1; i++) {
     const a = RAMPE[i];
@@ -83,7 +88,7 @@ function couleurRampe(t) {
       ];
     }
   }
-  return RAMPE[RAMPE.length - 1];
+  return RAMPE[RAMPE.length - 1].slice(1);
 }
 
 /* Mise en page du canvas et de la grille */
@@ -178,8 +183,17 @@ function rectMur(x0, y0, x1, y1) {
   ];
 }
 
+function montrerErreur(erreur) {
+  etat.mode = "erreur";
+  const message = element("message");
+  message.hidden = false;
+  const detail = erreur && erreur.message ? erreur.message : String(erreur);
+  message.textContent = phrase("chargement") + " (" + detail + ")";
+  element("trait").classList.remove("vivant");
+}
+
 /* Dessin d'une image */
-function dessiner(res, alphaVoile, avecGrains, secondes) {
+function dessiner(res, alphaVoile, avecGrains, dt) {
   if (!vue || !vue.geo) {
     return;
   }
@@ -215,6 +229,7 @@ function dessiner(res, alphaVoile, avecGrains, secondes) {
     const b = geo.aretes[2 * e + 1];
     const q = flux && e < flux.length ? flux[e] : 0;
     liste.push({
+      e,
       k,
       xa: sommets[2 * a],
       ya: sommets[2 * a + 1],
@@ -245,26 +260,24 @@ function dessiner(res, alphaVoile, avecGrains, secondes) {
   ctx.shadowBlur = 0.85 * s;
   ctx.shadowColor = "rgba(221,227,90,0.75)";
   ctx.strokeStyle = "rgba(221,227,90,0.24)";
-  for (let i = 0; i < liste.length; i++) {
-    const t = liste[i];
-    if (t.k < 0.5) {
-      continue;
-    }
-    let milieu;
-    if (t.k < 0.66) {
-      milieu = (0.5 + 0.66) / 2;
-    } else if (t.k < 0.8) {
-      milieu = (0.66 + 0.8) / 2;
-    } else if (t.k < 0.92) {
-      milieu = (0.8 + 0.92) / 2;
-    } else {
-      milieu = (0.92 + 1) / 2;
-    }
-    ctx.lineWidth = 0.6 * s * milieu;
+  for (let b = 0; b < BANDES_DE_LUEUR.length; b++) {
+    const bas = BANDES_DE_LUEUR[b][0];
+    const haut = BANDES_DE_LUEUR[b][1];
+    let trace = false;
     ctx.beginPath();
-    ctx.moveTo(t.xa, t.ya);
-    ctx.lineTo(t.xb, t.yb);
-    ctx.stroke();
+    for (let i = 0; i < liste.length; i++) {
+      const t = liste[i];
+      if (t.k < bas || t.k >= haut) {
+        continue;
+      }
+      ctx.moveTo(t.xa, t.ya);
+      ctx.lineTo(t.xb, t.yb);
+      trace = true;
+    }
+    if (trace) {
+      ctx.lineWidth = 0.6 * s * ((bas + Math.min(1, haut)) / 2);
+      ctx.stroke();
+    }
   }
   ctx.shadowBlur = 0;
   ctx.shadowColor = "rgba(0,0,0,0)";
@@ -300,8 +313,9 @@ function dessiner(res, alphaVoile, avecGrains, secondes) {
       const vitesse = signe * Math.min(2.4, 2.2 * Math.abs(t.q));
       ctx.fillStyle = "rgba(250,251,226," + op + ")";
       for (let j = 0; j < 3; j++) {
-        const u = j / 3 + vitesse * secondes;
+        const u = etat.grains[3 * t.e + j] + vitesse * dt;
         const part = u - Math.floor(u);
+        etat.grains[3 * t.e + j] = part;
         const x = t.xa + (t.xb - t.xa) * part;
         const y = t.ya + (t.yb - t.ya) * part;
         ctx.beginPath();
@@ -315,17 +329,21 @@ function dessiner(res, alphaVoile, avecGrains, secondes) {
   const angleExterne = vue.rot ? 1.15 : -0.42;
   ctx.fillStyle = "#EEE4C6";
   ctx.strokeStyle = "rgba(128,100,52,0.5)";
-  ctx.lineWidth = Math.max(0.75 * d, 0.02 * s);
+  ctx.lineWidth = Math.max(d, 0.05 * s);
   for (let i = 0; i < geo.nourritures.length; i++) {
     const noeud = geo.nourritures[i];
     const cx = sommets[2 * noeud];
     const cy = sommets[2 * noeud + 1];
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 0.33 * s, 0.23 * s, angleExterne, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, FLOCON[0] * s, FLOCON[1] * s, angleExterne, 0, Math.PI * 2);
     ctx.fill();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angleExterne);
     ctx.beginPath();
-    ctx.ellipse(cx + 0.06 * s, cy + 0.02 * s, 0.18 * s, 0.1 * s, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(0.06 * s, 0.02 * s, COEUR_DU_FLOCON[0] * s, COEUR_DU_FLOCON[1] * s, 0.2, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
   }
 
   /* Le voile */
@@ -362,6 +380,11 @@ function demarrerScenario(scenario, graine, mode) {
   etat.flux = lireFlux(m);
   etat.affichePas = -1;
   etat.preuveFaite = false;
+  const nbAretes = etat.geo.aretes.length / 2;
+  etat.grains = [];
+  for (let i = 0; i < 3 * nbAretes; i++) {
+    etat.grains.push(Math.random());
+  }
 
   const sourceLegende = modele.content.querySelector('[data-legende="' + scenario + '"]');
   if (sourceLegende) {
@@ -467,59 +490,71 @@ function demanderImage() {
 
 function image(now) {
   boucleDemandee = false;
-  if (document.hidden) {
-    demanderImage();
-    return;
-  }
-  if (etat.mode === "attente" || etat.mode === "erreur" || !m || !etat.geo) {
-    return;
-  }
-  let cible = 0;
-  let alpha = 0;
-  let avecGrains = false;
-  if (etat.mode === "ouverture") {
-    let t = (now - etat.debut) / 1000;
-    if (!(t > 0)) {
-      t = 0;
+  try {
+    if (document.hidden) {
+      demanderImage();
+      return;
     }
-    if (t > 12.4) {
-      etat.index = (etat.index + 1) % GRAINES.length;
-      etat.premiere = false;
-      demarrerScenario(0, GRAINES[etat.index], "ouverture");
-      etat.debut = now;
-      t = 0;
+    if (etat.mode === "attente" || etat.mode === "erreur" || !m || !etat.geo) {
+      return;
     }
-    cible = Math.min(etat.duree, pasAuTemps(t));
-    if (!etat.premiere && t < 0.35) {
-      alpha = 1 - t / 0.35;
-    } else {
-      alpha = lisse(11.9, 12.4, t);
+    let dt = (now - etat.instantGrains) / 1000;
+    etat.instantGrains = now;
+    if (!(dt > 0)) {
+      dt = 0;
     }
-    avecGrains = !reduit;
-  } else if (etat.mode === "manuel") {
-    let t = (now - etat.baseT) / 1000;
-    if (!(t > 0)) {
-      t = 0;
+    if (dt > 0.1) {
+      dt = 0.1;
     }
-    cible = Math.min(etat.duree, etat.baseP + t * etat.v);
-    avecGrains = true;
-  } else if (etat.mode === "bout") {
-    cible = etat.duree;
-    avecGrains = true;
-  } else if (etat.mode === "reduit") {
-    cible = etat.duree;
-    avecGrains = false;
-  } else if (etat.mode === "instant") {
-    cible = etat.cibleInstant;
-    alpha = lisse(11.9, 12.4, instantSecondes);
-    avecGrains = true;
-  }
-  const res = avancer(cible);
-  etat.montre = res.enRetard ? res.pasEntier : cible;
-  majCompteurs(res);
-  dessiner(res, alpha, avecGrains, now / 1000);
-  if (etat.mode === "ouverture" || etat.mode === "manuel" || etat.mode === "bout" || res.enRetard) {
-    demanderImage();
+    let cible = 0;
+    let alpha = 0;
+    let avecGrains = false;
+    if (etat.mode === "ouverture") {
+      let t = (now - etat.debut) / 1000;
+      if (!(t > 0)) {
+        t = 0;
+      }
+      if (t > 12.4) {
+        etat.index = (etat.index + 1) % GRAINES.length;
+        etat.premiere = false;
+        demarrerScenario(0, GRAINES[etat.index], "ouverture");
+        etat.debut = now;
+        t = 0;
+      }
+      cible = Math.min(etat.duree, pasAuTemps(t));
+      if (!etat.premiere && t < 0.35) {
+        alpha = 1 - t / 0.35;
+      } else {
+        alpha = lisse(11.9, 12.4, t);
+      }
+      avecGrains = !reduit;
+    } else if (etat.mode === "manuel") {
+      let t = (now - etat.baseT) / 1000;
+      if (!(t > 0)) {
+        t = 0;
+      }
+      cible = Math.min(etat.duree, etat.baseP + t * etat.v);
+      avecGrains = true;
+    } else if (etat.mode === "bout") {
+      cible = etat.duree;
+      avecGrains = true;
+    } else if (etat.mode === "reduit") {
+      cible = etat.duree;
+      avecGrains = false;
+    } else if (etat.mode === "instant") {
+      cible = etat.cibleInstant;
+      alpha = lisse(11.9, 12.4, instantSecondes);
+      avecGrains = true;
+    }
+    const res = avancer(cible);
+    etat.montre = res.enRetard ? res.pasEntier : cible;
+    majCompteurs(res);
+    dessiner(res, alpha, avecGrains, dt);
+    if (etat.mode === "ouverture" || etat.mode === "manuel" || etat.mode === "bout" || res.enRetard) {
+      demanderImage();
+    }
+  } catch (erreur) {
+    montrerErreur(erreur);
   }
 }
 
@@ -630,30 +665,26 @@ async function principal() {
     const octets = await reponse.arrayBuffer();
     const resultat = await WebAssembly.instantiate(octets, {});
     m = resultat.instance.exports;
+    if (instantPresent) {
+      etat.mode = "instant";
+      if (demarrerScenario(0, 1, "instant")) {
+        etat.cibleInstant = Math.min(etat.duree, pasAuTemps(instantSecondes));
+      }
+    } else if (reduit) {
+      etat.mode = "reduit";
+      demarrerScenario(0, 1, "reduit");
+    } else {
+      etat.mode = "ouverture";
+      etat.index = 0;
+      etat.premiere = true;
+      demarrerScenario(0, GRAINES[etat.index], "ouverture");
+      etat.debut = performance.now();
+    }
+    demanderImage();
   } catch (erreur) {
-    const message = element("message");
-    message.hidden = false;
-    const detail = erreur && erreur.message ? erreur.message : String(erreur);
-    message.textContent = phrase("chargement") + " (" + detail + ")";
-    element("trait").classList.remove("vivant");
+    montrerErreur(erreur);
     return;
   }
-  if (instantPresent) {
-    etat.mode = "instant";
-    if (demarrerScenario(0, 1, "instant")) {
-      etat.cibleInstant = Math.min(etat.duree, pasAuTemps(instantSecondes));
-    }
-  } else if (reduit) {
-    etat.mode = "reduit";
-    demarrerScenario(0, 1, "reduit");
-  } else {
-    etat.mode = "ouverture";
-    etat.index = 0;
-    etat.premiere = true;
-    demarrerScenario(0, GRAINES[etat.index], "ouverture");
-    etat.debut = performance.now();
-  }
-  demanderImage();
 }
 
 principal();
