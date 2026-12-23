@@ -542,12 +542,13 @@ atteintes dans le module.
 
 ### Ce que cette étape n'établit pas
 
-- **Aucun navigateur n'a fait tourner le module** : seul le moteur WebAssembly de Node (la version 20 sur la machine du
-  banc ; le dépôt ne fixe pas celle de la CI). Chrome et Node emploient tous deux V8, pas forcément dans la même
+- **Aucun navigateur n'avait fait tourner le module** à cette étape (la page l'a fait ensuite : « Étape 5 (la page) »,
+  plus bas) : seul le moteur WebAssembly de Node (la version 20 sur la machine du banc ; le dépôt ne fixe pas celle de
+  la CI). Chrome et Node emploient tous deux V8, pas forcément dans la même
   version ; Firefox et Safari n'ont pas été essayés. L'égalité des bits ailleurs repose sur IEEE 754, pas sur une
   mesure.
-- **Aucune page n'est dans le dépôt** : `docs/` ne contient que le module. Rien ici ne vérifie un dessin, une légende ou
-  un téléphone.
+- **Aucune page n'est dans le dépôt** à cette étape : `docs/` ne contient que le module. Rien ici ne vérifie un
+  dessin, une légende ou un téléphone (la page est venue ensuite : « Étape 5 (la page) », plus bas).
 - **Le module commité peut prendre du retard** sur le code : la CI ne le reconstruit pas (elle n'installe pas la cible
   WebAssembly). Les tests le font tourner avec Node et le comparent au code natif ; sans Node, ils échouent si la
   variable `CI` est définie (comme dans la CI), et sinon passent sans rien comparer. Un module en retard sur un calcul
@@ -555,3 +556,46 @@ atteintes dans le module.
   ne touche que ce que les tests ne lisent pas passerait.
 - **Seuls les huit scénarios du dépôt** sont dans le module ; on ne pose pas encore la nourriture ni le sel à la main
   (la suite de l'étape 5).
+
+## Étape 5 (la page) : le labyrinthe dans le navigateur
+
+Rien de neuf ne se simule ici : la page charge le module de l'étape 5 (`docs/physarum.wasm`, inchangé) et le dessine.
+Elle suit le guide des vitrines de l'atelier (le « spécimen ») ; les valeurs attendues de ses tests, chacune avec sa
+source, sont dans `references/etape-5p-valeurs.md`.
+
+### Ce que la page fait
+
+- `docs/index.html`, `docs/page.css`, `docs/polices.css` : le labyrinthe en plein écran, la marque en haut, la légende
+  en bas, les réglages dans un tiroir, puis « Comment on le sait ». Les trois polices (Inter, JetBrains Mono, EB
+  Garamond) sont dans la page, sous la SIL Open Font License (`docs/polices/`) : rien n'est chargé du dehors.
+- `docs/lecture.js` : tout ce que la page lit de l'état du module (la géométrie, les conductivités, les flux,
+  l'empreinte ; `app.js` ne fait que démarrer et avancer le module, et lire son temps et sa durée),
+  et les seuls calculs de la page qui ne dessinent pas : le pas montré à chaque instant de l'ouverture, le rayon d'un
+  tube entre deux pas, la graine écrite. Il n'emploie pas le DOM : Node le charge seul, et les tests comparent ce qu'il
+  lit au code natif, bit pour bit.
+- `docs/app.js` : le dessin et l'animation. L'ouverture joue le labyrinthe avec les graines 1, 2 et 3, chacune en 9 s,
+  puis tient l'image. Entre deux pas, le rayon d'un tube interpole le log10 de sa conductivité, et son épaisseur suit
+  `D^(1/4)` ; la page ne calcule rien du modèle. Le tiroir propose aussi la diagonale, les six nourritures et le
+  souvenir, avec une graine et une vitesse. Le mouvement réduit montre l'état final, immobile. Trois paramètres de
+  l'adresse servent aux captures : `?boucle` (la bande du milieu seule, 720 × 450, sans texte), `?mouvement` (le
+  mouvement même quand le système demande de le réduire) et `?instant=<secondes>` (l'ouverture arrêtée à cet instant).
+- **Comment on le sait**, dans la page même : au bout du labyrinthe, la page lit dans le module l'empreinte de l'état
+  et la compare à celle du binaire natif, écrite dans `lecture.js` pour les graines 1, 2 et 3.
+
+### Ce que cette partie n'établit pas
+
+- **La CI ne fait tourner aucun navigateur.** Les tests font tourner `lecture.js` sous Node et lisent le reste de la
+  page comme du texte. Le dessin, le rythme, le tiroir et la comparaison que fait la page n'ont été vus que dans un
+  navigateur : celui de l'application Claude sur le poste de l'atelier (moteur Chromium), au bureau et à la taille d'un
+  téléphone ; les captures arrêtent l'ouverture à un instant (`?instant=`). Firefox, Safari et un vrai téléphone n'ont
+  pas été essayés.
+- **Le dessin est un choix**, celui du guide : l'épaisseur en `D^(1/4)`, la rampe de couleurs et la lueur ne disent rien
+  du modèle ; les grains du courant suivent le sens et la force du flux calculé, mais partent d'une place tirée au
+  hasard. La route longue de l'anneau de droite reste visible, mince, au pas 500 : c'est l'état calculé, pas un défaut
+  du dessin.
+- **Le rythme n'est pas un temps** : un pas n'a pas d'unité de temps. L'ouverture suit la courbe du guide : lente au
+  début, pour qu'on voie mourir les impasses, puis plus rapide.
+- **Les scénarios sur plusieurs étages et la grille seule** ne sont pas dans la page ; on n'y pose pas la nourriture ni
+  le sel à la main.
+- **Le nombre de pull requests du sceau de Lydite** est écrit dans la page à la main : il vieillit à chaque PR de
+  Lydite fusionnée.
