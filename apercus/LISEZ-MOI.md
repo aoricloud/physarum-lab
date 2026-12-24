@@ -44,3 +44,16 @@ du milieu pendant les cent premiers pas ; l'agent assouplit les tubes qu'il touc
   c'est la mémoire dans la forme).
 - `etape-2m-lineaire-400.png` : la même chose sous la loi linéaire (débit 1) : il ne reste que la ligne droite, la
   trace est effacée (le résultat négatif).
+
+## Étape 3 (il apprend)
+
+Un blob passe un pont chaque jour : six jours avec une substance qu'il évite, deux jours de gélose simple, puis encore
+un jour avec la substance.
+
+- `etape-3-courbe.png` : le temps de passage, jour par jour, en fois celui d'un blob sans entraînement. En jaune, le
+  calcul ; en bleu, ce que les articles ont mesuré, avec les 15 % que le critère permet aux jours prédits.
+- `etape-3-pont-sel.png` : le pont de sel (`scenarios/pont-sel.txt`), une photo par jour, l'une sous l'autre, toutes
+  prises quatre heures après le départ. Le blob part de la gauche, son fil passe le pont (rouge : il porte du sel ;
+  bleu : gélose seule) vers la nourriture, à droite. Plus il porte de sel, plus il est orange, et plus il est loin à la
+  même heure.
+- `etape-3-pont-quinine.png` : la même chose sur le pont de quinine (`scenarios/pont-quinine.txt`).
