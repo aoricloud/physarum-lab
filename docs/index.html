@@ -29,7 +29,7 @@
         <p class="compteurs">pas <b id="pas">0</b> / <b id="duree">500</b> · <b id="tubes">0</b> tubes au-dessus de 0,1 · graine <b id="graine-lue">1</b> · <span id="legende-modele">modèle de Tero, Kobayashi et Nakagaki (2007)</span></p>
         <p class="sceau"><span class="dit"><span class="trait vivant" id="trait"></span>Calculé en direct, dans ce navigateur, par le module du dépôt</span>
           <a href="#comment-on-le-sait">Comment on le sait</a>
-          <a class="lydite" href="https://github.com/aoricloud/physarum-lab/pulls?q=is%3Apr+is%3Amerged+head%3Alydite%2F"><span class="trait or"></span><span><b>Built under Lydite</b> · 18 pull requests, each with a receipt ↗</span></a></p>
+          <a class="lydite" href="https://github.com/aoricloud/physarum-lab/pulls?q=is%3Apr+is%3Amerged+head%3Alydite%2F"><span class="trait or"></span><span><b>Built under Lydite</b> · 20 pull requests, each with a receipt ↗</span></a></p>
       </div>
       <button type="button" class="btn-reglages" id="ouvrir-reglages" aria-controls="tiroir">Réglages <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5l4 4 4-4"/></svg></button>
     </footer>
@@ -38,7 +38,7 @@
   <div class="sous-la-scene">
     <section class="colonne" id="comment-on-le-sait" aria-labelledby="titre-preuve">
       <h2 id="titre-preuve">Comment on le sait</h2>
-      <p>L'image est dessinée à partir du calcul, pas d'un enregistrement. La page charge le module WebAssembly du dépôt (<code>docs/physarum.wasm</code>), compilé depuis le même code Rust que le simulateur, et y lit, au fil du calcul, la conductivité de chaque tube ; elle n'en calcule rien, elle la dessine.</p>
+      <p>L'image est dessinée à partir du calcul, pas d'un enregistrement. La page charge le module WebAssembly du dépôt (<code>docs/physarum.wasm</code>), compilé depuis le code Rust du simulateur, et y lit, au fil du calcul, la conductivité de chaque tube ; elle n'en calcule rien, elle la dessine.</p>
       <p>Le simulateur n'emploie que des opérations exactes sur les nombres à virgule (addition, soustraction, multiplication, division, racine carrée, et quelques autres comme la valeur absolue), dans un ordre fixé. Avec la même graine, il donne les mêmes nombres sous Linux et sous Windows : la CI du dépôt rejoue ses empreintes de référence sur les deux. Le module donne les mêmes nombres que le binaire aux pas et aux graines que les tests rejouent sous Node. Chaque état a une empreinte (SHA-256). Au bout du labyrinthe, la page compare celle que ce navigateur vient de calculer à celle du binaire natif :</p>
       <div class="preuve" aria-live="polite">
         <p>labyrinthe · graine <b id="preuve-graine">1</b> · pas <b id="preuve-pas">0</b> / 500</p>
@@ -83,7 +83,7 @@
   <p data-texte="en-attente">en attente de la fin du calcul</p>
   <p data-texte="en-cours">en cours</p>
   <p data-texte="natif-absent">pas dans la page pour cette graine (graines 1, 2 et 3)</p>
-  <p data-texte="chargement">Le module de calcul n'a pas pu se charger dans ce navigateur.</p>
+  <p data-texte="chargement">Le module de calcul n'a pas pu se charger, ou s'est arrêté, dans ce navigateur.</p>
   <p data-texte="refus">Le module refuse de démarrer ce scénario.</p>
   <p data-texte="graine-refusee">La graine est un nombre entier, de 0 à 4294967295.</p>
   <p data-texte="graine">La graine fixe le tirage de départ. La page compare son calcul à celui du binaire du dépôt au bout du labyrinthe, pour les graines 1, 2 et 3.</p>

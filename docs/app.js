@@ -589,16 +589,21 @@ function lancerDepuisTiroir(jusquAuBout) {
   const scenario = Number(element("r-scenario").value);
   const modeVoulu = jusquAuBout ? "bout" : "manuel";
   const mode = reduit ? "reduit" : modeVoulu;
-  if (!demarrerScenario(scenario, graine, mode)) {
-    return;
+  try {
+    if (!demarrerScenario(scenario, graine, mode)) {
+      return;
+    }
+    if (mode === "manuel") {
+      etat.baseP = 0;
+      etat.baseT = performance.now();
+      etat.v = vitesseChoisie();
+    }
+    fermerReglages();
+    demanderImage();
+  } catch (erreur) {
+    fermerReglages();
+    montrerErreur(erreur);
   }
-  if (mode === "manuel") {
-    etat.baseP = 0;
-    etat.baseT = performance.now();
-    etat.v = vitesseChoisie();
-  }
-  fermerReglages();
-  demanderImage();
 }
 
 /* Branchement des evenements */
