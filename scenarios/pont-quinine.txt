@@ -1,0 +1,22 @@
+# Le blob s'habitue à un pont de quinine (Boisseau, Vogel et Dussutour 2016) : le même protocole que pont-sel.txt, avec
+# une autre souche, plus rapide (débit 1.74 : 13 cases de gélose en 75 minutes).
+# L'oubli est celui du sodium : nous n'avons trouvé aucune mesure pour la quinine, c'est une hypothèse. L'aversion et
+# l'absorption sont calées sur les deux premiers jours (le temps publié, rapporté à celui des témoins du même jour) ; les
+# autres jours sont prédits.
+grille 36 7
+voisinage 8
+source 4 3 0
+puits 31 3 0
+pont 14 0 26 6 0
+pas 1440 0.1
+blob 49 1.74
+substance quinine 0.668 0.036 0.00668
+jour quinine 1
+jour quinine 1
+jour quinine 1
+jour quinine 1
+jour quinine 1
+jour quinine 1
+jour gelose
+jour gelose
+jour quinine 1

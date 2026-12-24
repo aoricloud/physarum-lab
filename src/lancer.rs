@@ -469,7 +469,7 @@
 use crate::alea::Alea;
 use crate::empreinte::sha256_hex;
 use crate::graphe::{Graphe, Grille};
-use crate::habituation::Protocole;
+use crate::habituation::{Arene, ErreurPont, Protocole, Reglage, Repulsif, Substance as SubstancePont};
 use crate::image::ecrire_png;
 use crate::labyrinthe::{CoutEtage, ErreurLabyrinthe, FACTEUR_MAX, FACTEUR_MIN, Mur, Plan, construire};
 use crate::mesures::tubes_vifs;
@@ -580,10 +580,58 @@ struct StimPlan {
     fin: u32,
 }
 
-/// Ce que demande un scénario simulé : des tubes, ou un réseau.
+/// Le réglage d'un blob : le nombre de cases et le débit de la directive `blob`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct BlobReglage {
+    cases: usize,
+    debit: f64,
+}
+
+/// Une substance lue dans une directive `substance`, avec sa ligne.
+struct SubstanceDemande {
+    ligne: usize,
+    nom: String,
+    substance: SubstancePont,
+}
+
+/// Un jour lu dans une directive `jour`, avec sa ligne ; `substance` vaut `None` pour la gélose.
+struct JourDemande {
+    ligne: usize,
+    substance: Option<(String, f64)>,
+}
+
+/// Les valeurs des directives d'un pont, une fois vérifiées.
+struct PontDemande {
+    /// L'indice de la source dans la grille, et la ligne de sa directive.
+    source: usize,
+    ligne_source: usize,
+    /// L'indice du puits dans la grille, et la ligne de sa directive.
+    puits: usize,
+    ligne_puits: usize,
+    /// Le nombre de pas par jour, le pas de temps, et la ligne de `pas`.
+    nombre: u32,
+    h: f64,
+    ligne_pas: usize,
+    /// Les murs et les coûts d'étage, dans l'ordre du fichier.
+    murs: Vec<Mur>,
+    couts: Vec<CoutEtage>,
+    /// Le rectangle du pont, et la ligne de sa directive.
+    pont: Mur,
+    ligne_pont: usize,
+    /// Le réglage du blob, et la ligne de sa directive.
+    blob: BlobReglage,
+    ligne_blob: usize,
+    /// Les substances, dans l'ordre du fichier.
+    substances: Vec<SubstanceDemande>,
+    /// Les jours, dans l'ordre du fichier.
+    jours: Vec<JourDemande>,
+}
+
+/// Ce que demande un scénario simulé : des tubes, un réseau, ou un pont.
 enum Demande {
     Tubes(TubesDemandes),
     Reseau(ReseauDemande),
+    Pont(PontDemande),
 }
 
 /// Le nombre de nourritures permis.
@@ -591,6 +639,12 @@ const NOURRITURES_MAX: usize = 16;
 
 /// Le nombre de stimuli permis.
 const STIMULI_MAX: usize = 16;
+
+/// Le nombre de substances permis.
+const SUBSTANCES_MAX: usize = 8;
+
+/// Le nombre de jours permis.
+const JOURS_MAX: usize = 64;
 
 /// Le débit d'un réseau : un flottant décimal dans `[0.05 ; 20]`, bornes comprises, ou `None`.
 fn debit(directive: &Directive) -> Option<f64> {
@@ -616,17 +670,20 @@ fn loi(directive: &Directive) -> Option<Loi> {
     }
 }
 
-/// Vérifie les directives des tubes ou des réseaux et rend leurs valeurs (voir « Les erreurs » et « Les erreurs des
-/// réseaux » dans la documentation du module).
+/// Vérifie les directives des tubes, des réseaux ou d'un pont et rend leurs valeurs (voir « Les erreurs », « Les
+/// erreurs des réseaux » et « Ce que fait l'étape 3 : le pont » dans la documentation du module).
 ///
 /// La ligne rendue suit cet ordre : la première directive fautive dans l'ordre du fichier ; pour un réseau, la première
 /// `source` ou `puits` s'il y en a, puis la première directive restante quand il manque une directive ; pour des tubes,
 /// la seconde de `source` et `puits` quand elles désignent le même nœud, puis la première directive restante quand il
-/// en manque une.
+/// en manque une ; pour un pont, la première directive d'une autre famille, puis la seconde de `source` et `puits`
+/// quand elles désignent le même nœud, la première directive restante quand il manque une directive, et le premier
+/// `jour` dont le nom n'est celui d'aucune `substance`.
 fn lire_directives(directives: &[Directive], grille: &Grille) -> Result<Demande, ErreurLancer> {
     let mut source: Option<(usize, usize)> = None; // (ligne, indice du nœud)
     let mut puits: Option<(usize, usize)> = None;
     let mut pas: Option<(u32, f64)> = None;
+    let mut pas_ligne: Option<usize> = None;
     let mut murs: Vec<Mur> = Vec::new();
     let mut couts: Vec<CoutEtage> = Vec::new();
     let mut nourritures: Vec<(usize, usize)> = Vec::new(); // (ligne, indice du nœud)
@@ -634,7 +691,13 @@ fn lire_directives(directives: &[Directive], grille: &Grille) -> Result<Demande,
     let mut loi_lue: Option<Loi> = None;
     let mut agent_lu: Option<AgentReglage> = None;
     let mut stimuli: Vec<Stimulus> = Vec::new();
+    let mut pont: Option<(usize, Mur)> = None;
+    let mut blob_lu: Option<(usize, BlobReglage)> = None;
+    let mut substances: Vec<SubstanceDemande> = Vec::new();
+    let mut jours: Vec<JourDemande> = Vec::new();
     let mut reseau = false;
+    let mut pont_famille = false;
+    let mut premiere_autre_famille: Option<usize> = None;
     let mut premiere_source_ou_puits: Option<usize> = None;
     let mut fautive: Option<usize> = None;
     for directive in directives {
@@ -643,6 +706,14 @@ fn lire_directives(directives: &[Directive], grille: &Grille) -> Result<Demande,
         }
         if matches!(directive.nom.as_str(), "nourriture" | "debit" | "loi") {
             reseau = true;
+        }
+        if matches!(directive.nom.as_str(), "pont" | "blob" | "substance" | "jour") {
+            pont_famille = true;
+        }
+        if matches!(directive.nom.as_str(), "nourriture" | "debit" | "loi" | "agent" | "stimulus")
+            && premiere_autre_famille.is_none()
+        {
+            premiere_autre_famille = Some(directive.ligne);
         }
         let faute = match directive.nom.as_str() {
             "nourriture" => match noeud(directive, grille) {
@@ -713,6 +784,7 @@ fn lire_directives(directives: &[Directive], grille: &Grille) -> Result<Demande,
                     match nombre_et_h(directive) {
                         Some(valeur) => {
                             pas = Some(valeur);
+                            pas_ligne = Some(directive.ligne);
                             None
                         }
                         None => Some(directive.ligne),
@@ -753,6 +825,48 @@ fn lire_directives(directives: &[Directive], grille: &Grille) -> Result<Demande,
                 }
                 _ => Some(directive.ligne),
             },
+            "pont" => {
+                if pont.is_some() {
+                    Some(directive.ligne)
+                } else {
+                    match mur(directive, grille) {
+                        Some(valeur) => {
+                            pont = Some((directive.ligne, valeur));
+                            None
+                        }
+                        None => Some(directive.ligne),
+                    }
+                }
+            }
+            "blob" => {
+                if blob_lu.is_some() {
+                    Some(directive.ligne)
+                } else {
+                    match blob(directive) {
+                        Some(valeur) => {
+                            blob_lu = Some((directive.ligne, valeur));
+                            None
+                        }
+                        None => Some(directive.ligne),
+                    }
+                }
+            }
+            "substance" => match substance(directive) {
+                Some(valeur)
+                    if substances.len() < SUBSTANCES_MAX && !substances.iter().any(|s| s.nom == valeur.nom) =>
+                {
+                    substances.push(valeur);
+                    None
+                }
+                _ => Some(directive.ligne),
+            },
+            "jour" => match jour(directive) {
+                Some(valeur) if jours.len() < JOURS_MAX => {
+                    jours.push(valeur);
+                    None
+                }
+                _ => Some(directive.ligne),
+            },
             _ => Some(directive.ligne),
         };
         if fautive.is_none() {
@@ -761,6 +875,58 @@ fn lire_directives(directives: &[Directive], grille: &Grille) -> Result<Demande,
     }
     if let Some(ligne) = fautive {
         return Err(ErreurLancer::DirectiveInconnue(ligne));
+    }
+
+    if pont_famille {
+        // Une directive d'une autre famille : la ligne de la première dans le fichier.
+        if let Some(ligne) = premiere_autre_famille {
+            return Err(ErreurLancer::DirectiveInconnue(ligne));
+        }
+        // Deux nœuds différents : la ligne de celle des deux directives qui vient en second.
+        if let (Some((ligne_source, indice_source)), Some((ligne_puits, indice_puits))) = (source, puits)
+            && indice_source == indice_puits
+        {
+            return Err(ErreurLancer::DirectiveInconnue(ligne_source.max(ligne_puits)));
+        }
+        // Il manque une directive, ou il n'y a aucun jour : la ligne de la première directive restante du fichier.
+        let (
+            Some((ligne_source, source)),
+            Some((ligne_puits, puits)),
+            Some((nombre, h)),
+            Some(ligne_pas),
+            Some((ligne_pont, pont)),
+            Some((ligne_blob, blob)),
+            false,
+        ) = (source, puits, pas, pas_ligne, pont, blob_lu, jours.is_empty())
+        else {
+            let premiere = directives.first().expect("la liste des directives n'est pas vide");
+            return Err(ErreurLancer::DirectiveInconnue(premiere.ligne));
+        };
+        // Un jour dont le nom n'est celui d'aucune substance : la ligne de ce jour.
+        for jour in &jours {
+            if let Some((nom, _)) = &jour.substance
+                && !substances.iter().any(|s| &s.nom == nom)
+            {
+                return Err(ErreurLancer::DirectiveInconnue(jour.ligne));
+            }
+        }
+        return Ok(Demande::Pont(PontDemande {
+            source,
+            ligne_source,
+            puits,
+            ligne_puits,
+            nombre,
+            h,
+            ligne_pas,
+            murs,
+            couts,
+            pont,
+            ligne_pont,
+            blob,
+            ligne_blob,
+            substances,
+            jours,
+        }));
     }
 
     if reseau {
@@ -930,6 +1096,70 @@ fn stimulus(directive: &Directive, grille: &Grille) -> Option<Stimulus> {
     })
 }
 
+/// Un nom de substance : de 1 à 16 lettres minuscules ASCII, autre que `gelose`.
+fn nom_valide(nom: &str) -> bool {
+    !nom.is_empty() && nom.len() <= 16 && nom != "gelose" && nom.bytes().all(|octet| octet.is_ascii_lowercase())
+}
+
+/// Le réglage d'un blob d'une directive `blob`, ou `None` si elle est fautive (arguments, forme ou bornes ; bornes
+/// comprises).
+fn blob(directive: &Directive) -> Option<BlobReglage> {
+    if directive.args.len() != 2 {
+        return None;
+    }
+    let cases = directive.entier(0).ok()?;
+    if !(2..=65536).contains(&cases) {
+        return None;
+    }
+    let debit = directive.flottant(1).ok()?;
+    if !(debit > 0.0 && debit <= 100.0) {
+        return None;
+    }
+    Some(BlobReglage { cases: cases as usize, debit })
+}
+
+/// Une substance d'une directive `substance`, ou `None` si elle est fautive (arguments, nom, forme ou bornes ; bornes
+/// comprises).
+fn substance(directive: &Directive) -> Option<SubstanceDemande> {
+    if directive.args.len() != 4 {
+        return None;
+    }
+    let nom = &directive.args[0];
+    if !nom_valide(nom) {
+        return None;
+    }
+    let aversion = directive.flottant(1).ok()?;
+    let absorption = directive.flottant(2).ok()?;
+    let perte = directive.flottant(3).ok()?;
+    if !(0.0..=0.99).contains(&aversion) || !(0.0..=100.0).contains(&absorption) || !(0.0..=10.0).contains(&perte) {
+        return None;
+    }
+    Some(SubstanceDemande {
+        ligne: directive.ligne,
+        nom: nom.clone(),
+        substance: SubstancePont { aversion, absorption, perte },
+    })
+}
+
+/// Un jour d'une directive `jour`, ou `None` si elle est fautive (arguments, nom, forme ou bornes ; bornes comprises).
+fn jour(directive: &Directive) -> Option<JourDemande> {
+    if directive.args.len() == 1 && directive.args[0] == "gelose" {
+        return Some(JourDemande { ligne: directive.ligne, substance: None });
+    }
+    if directive.args.len() != 2 {
+        return None;
+    }
+    let nom = &directive.args[0];
+    if !nom_valide(nom) {
+        return None;
+    }
+    let concentration = directive.flottant(1).ok()?;
+    if !(concentration > 0.0 && concentration <= 1.0) {
+        return None;
+    }
+    Some(JourDemande { ligne: directive.ligne, substance: Some((nom.clone(), concentration)) })
+}
+
 /// La ligne de la première directive restante du fichier (voir « Les erreurs » dans la documentation du module).
 fn premiere_ligne(scenario: &Scenario) -> usize {
     scenario.directives.first().expect("un scénario lancé a au moins une directive restante").ligne
@@ -973,7 +1203,20 @@ fn apports(stimuli: &[StimPlan], t: u32) -> Vec<(usize, f64)> {
 
 // Étape 5 : le déroulé pas à pas
 
-/// Ce que simule un déroulé : rien (la grille seule), des tubes, un réseau, ou l'un des deux avec un agent.
+/// Ce qu'un pont garde en plus de son protocole pour écrire son état et ses mesures.
+struct PontMoteur {
+    protocole: Protocole,
+    /// Les substances, dans l'ordre du fichier.
+    substances: Vec<SubstancePont>,
+    /// Les noms des substances, dans l'ordre du fichier.
+    noms: Vec<String>,
+    /// Ce que porte le pont chaque jour (`None` : de la gélose).
+    jours: Vec<Option<Repulsif>>,
+    reglage: Reglage,
+    pas_par_jour: u32,
+}
+
+/// Ce que simule un déroulé : rien (la grille seule), des tubes, un réseau, l'un des deux avec un agent, ou un pont.
 enum Moteur {
     /// La grille seule : zéro pas.
     Grille,
@@ -984,6 +1227,30 @@ enum Moteur {
     /// Des tubes (`reseau == false`, débit 1, loi linéaire) ou un réseau, avec l'agent de la directive `agent` et les
     /// stimuli placés sur le plan.
     Memoire { memoire: Memoire, reseau: bool, debit: f64, loi: Loi, reglage: AgentReglage, stimuli: Vec<StimPlan> },
+    /// Un pont jour après jour, son protocole et ce qu'il faut pour écrire son état et ses mesures.
+    Pont(Box<PontMoteur>),
+}
+
+/// La ligne de mesures du jour fini de rang `indice` (voir « Les mesures d'un pont » dans la documentation du module).
+fn ligne_journee(moteur: &PontMoteur, indice: usize) -> String {
+    let journee = &moteur.protocole.journees()[indice];
+    let (nom, concentration) = match moteur.jours[indice] {
+        Some(repulsif) => (moteur.noms[repulsif.substance].as_str(), repulsif.concentration),
+        None => ("gelose", 0.0),
+    };
+    let mut ligne = format!("{},{nom},{concentration:.6},", indice + 1);
+    if let Some(entree) = journee.entree {
+        ligne.push_str(&entree.to_string());
+    }
+    ligne.push(',');
+    if let Some(traversee) = journee.traversee() {
+        ligne.push_str(&traversee.to_string());
+    }
+    for &teneur in &journee.teneurs {
+        ligne.push_str(&format!(",{teneur:.9}"));
+    }
+    ligne.push('\n');
+    ligne
 }
 
 /// Un lancer joué pas à pas (voir « Le déroulé pas à pas » dans la documentation du module) : le même calcul que
@@ -1149,6 +1416,85 @@ impl Deroule {
                     arret: None,
                 })
             }
+            Demande::Pont(demande) => {
+                // Le graphe du plan, construit entre la source et le puits.
+                let plan = construire(&grille, &demande.murs, &demande.couts, demande.source, demande.puits).map_err(
+                    |erreur| match erreur {
+                        ErreurLabyrinthe::PuitsMure => ErreurLancer::DirectiveInconnue(demande.ligne_puits),
+                        _ => ErreurLancer::DirectiveInconnue(demande.ligne_source),
+                    },
+                )?;
+                let Plan { graphe, source: depart, puits: arrivee, .. } = plan;
+                // Une case du plan est sur le pont si elle est dans le rectangle, au bon étage.
+                let rect = demande.pont;
+                let mut sur_le_pont = vec![false; graphe.nb_noeuds()];
+                for (indice, noeud) in graphe.noeuds().iter().enumerate() {
+                    let (x, y) = (i64::from(noeud.x), i64::from(noeud.y));
+                    if noeud.etage == rect.etage
+                        && x >= i64::from(rect.x0)
+                        && x <= i64::from(rect.x1)
+                        && y >= i64::from(rect.y0)
+                        && y <= i64::from(rect.y1)
+                    {
+                        sur_le_pont[indice] = true;
+                    }
+                }
+                let arene = Arene::new(graphe.clone(), sur_le_pont, depart, arrivee)
+                    .map_err(|_| ErreurLancer::DirectiveInconnue(demande.ligne_pont))?;
+                let noms: Vec<String> = demande.substances.iter().map(|s| s.nom.clone()).collect();
+                let substances: Vec<SubstancePont> = demande.substances.iter().map(|s| s.substance).collect();
+                let jours: Vec<Option<Repulsif>> = demande
+                    .jours
+                    .iter()
+                    .map(|jour| {
+                        let Some((nom, concentration)) = &jour.substance else {
+                            return None;
+                        };
+                        let substance = demande
+                            .substances
+                            .iter()
+                            .position(|s| &s.nom == nom)
+                            .expect("le nom d'un jour a été vérifié parmi les substances");
+                        Some(Repulsif { substance, concentration: *concentration })
+                    })
+                    .collect();
+                let reglage = Reglage { cases: demande.blob.cases, debit: demande.blob.debit, h: demande.h };
+                let pas_par_jour = demande.nombre;
+                let protocole = Protocole::new(arene, reglage, substances.clone(), jours.clone(), pas_par_jour)
+                    .map_err(|erreur| match erreur {
+                        ErreurPont::Substance(i) => ErreurLancer::DirectiveInconnue(demande.substances[i].ligne),
+                        ErreurPont::Jours => ErreurLancer::DirectiveInconnue(demande.ligne_pas),
+                        _ => ErreurLancer::DirectiveInconnue(demande.ligne_blob),
+                    })?;
+                let mut mesures = String::from("jour,pont,concentration,entree,traversee");
+                for nom in &noms {
+                    mesures.push_str(",teneur_");
+                    mesures.push_str(nom);
+                }
+                mesures.push('\n');
+                let nombre = protocole.nombre();
+                Ok(Deroule {
+                    grille,
+                    graphe,
+                    murs: demande.murs,
+                    nourritures: vec![depart, arrivee],
+                    nombre,
+                    h: demande.h,
+                    temps: 0,
+                    alea: Alea::new(graine),
+                    mesures,
+                    moteur: Moteur::Pont(Box::new(PontMoteur {
+                        protocole,
+                        substances,
+                        noms,
+                        jours,
+                        reglage,
+                        pas_par_jour,
+                    })),
+                    dernier: None,
+                    arret: None,
+                })
+            }
         }
     }
 
@@ -1180,7 +1526,7 @@ impl Deroule {
                 match etat {
                     Ok(etat) => {
                         let pression = etat.pressions[source];
-                        (format!("{t},{pression:.9},{vifs},{longueur:.6}\n"), (source, puits, etat))
+                        (format!("{t},{pression:.9},{vifs},{longueur:.6}\n"), Some((source, puits, etat)))
                     }
                     Err(erreur) => {
                         self.arret = Some(erreur);
@@ -1198,7 +1544,10 @@ impl Deroule {
                         let rang = |noeud: usize| nourritures.iter().position(|&n| n == noeud).expect("une nourriture");
                         let (i, j) = (rang(pas.source), rang(pas.puits));
                         let pression = pas.etat.pressions[pas.source];
-                        (format!("{t},{i},{j},{pression:.9},{vifs},{longueur:.6}\n"), (pas.source, pas.puits, pas.etat))
+                        (
+                            format!("{t},{i},{j},{pression:.9},{vifs},{longueur:.6}\n"),
+                            Some((pas.source, pas.puits, pas.etat)),
+                        )
                     }
                     Err(_) => {
                         self.arret = Some(echec);
@@ -1237,7 +1586,7 @@ impl Deroule {
                         } else {
                             format!("{t},{pression:.9},{vifs},{longueur:.6},{masse:.9}\n")
                         };
-                        (ligne, (source, puits, pas.etat))
+                        (ligne, Some((source, puits, pas.etat)))
                     }
                     Err(_) => {
                         self.arret = Some(echec);
@@ -1245,9 +1594,21 @@ impl Deroule {
                     }
                 }
             }
+            Moteur::Pont(moteur) => {
+                // La ligne d'un jour s'écrit après son dernier pas.
+                let avant = moteur.protocole.journees().len();
+                if !moteur.protocole.avancer() {
+                    return Ok(false);
+                }
+                let apres = moteur.protocole.journees().len();
+                let ligne = if apres > avant { ligne_journee(moteur, apres - 1) } else { String::new() };
+                (ligne, None)
+            }
         };
         self.mesures.push_str(&ligne);
-        self.dernier = Some(pas);
+        if let Some(pas) = pas {
+            self.dernier = Some(pas);
+        }
         self.temps = t + 1;
         Ok(true)
     }
@@ -1277,24 +1638,28 @@ impl Deroule {
         &self.murs
     }
 
-    /// Les nourritures, des indices de nœud du plan : `[source, puits]` pour des tubes, par rang pour un réseau, rien
-    /// pour la grille seule.
+    /// Les nourritures, des indices de nœud du plan : `[source, puits]` pour des tubes ou un pont, par rang pour un
+    /// réseau, rien pour la grille seule.
     pub fn nourritures(&self) -> &[usize] {
         &self.nourritures
     }
 
     /// Le protocole d'un pont, à son pas actuel ; `None` pour les autres familles.
     pub fn protocole(&self) -> Option<&Protocole> {
-        todo!()
+        match &self.moteur {
+            Moteur::Pont(moteur) => Some(&moteur.protocole),
+            _ => None,
+        }
     }
 
-    /// Les conductivités actuelles, une par arête du plan (vide pour la grille seule).
+    /// Les conductivités actuelles, une par arête du plan (vide pour la grille seule et pour un pont).
     pub fn conductivites(&self) -> &[f64] {
         match &self.moteur {
             Moteur::Grille => &[],
             Moteur::Tubes(tubes) => tubes.conductivites(),
             Moteur::Reseau { reseau, .. } => reseau.conductivites(),
             Moteur::Memoire { memoire, .. } => memoire.conductivites(),
+            Moteur::Pont(_) => &[],
         }
     }
 
@@ -1307,7 +1672,7 @@ impl Deroule {
     }
 
     /// Le dernier pas joué : sa source, son puits et son `Etat` (pressions et flux calculés avec les conductivités
-    /// d'avant le pas) ; `None` avant le premier pas.
+    /// d'avant le pas) ; `None` avant le premier pas, et toujours `None` pour un pont.
     pub fn dernier_pas(&self) -> Option<(usize, usize, &crate::tubes::Etat)> {
         self.dernier.as_ref().map(|(source, puits, etat)| (*source, *puits, etat))
     }
@@ -1386,6 +1751,68 @@ impl Deroule {
                     octets.extend_from_slice(&concentration.to_bits().to_le_bytes());
                 }
             }
+            Moteur::Pont(moteur) => {
+                octets.extend_from_slice(b"PHYSAR04");
+                octets.extend_from_slice(&self.graphe.octets());
+                octets.extend_from_slice(&(self.nourritures[0] as u32).to_le_bytes());
+                octets.extend_from_slice(&(self.nourritures[1] as u32).to_le_bytes());
+                let cases_pont: Vec<usize> = moteur
+                    .protocole
+                    .arene()
+                    .pont()
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(indice, &sur_le_pont)| sur_le_pont.then_some(indice))
+                    .collect();
+                octets.extend_from_slice(&(cases_pont.len() as u32).to_le_bytes());
+                for &indice in &cases_pont {
+                    octets.extend_from_slice(&(indice as u32).to_le_bytes());
+                }
+                octets.extend_from_slice(&(moteur.reglage.cases as u32).to_le_bytes());
+                octets.extend_from_slice(&moteur.reglage.debit.to_bits().to_le_bytes());
+                octets.extend_from_slice(&moteur.pas_par_jour.to_le_bytes());
+                octets.extend_from_slice(&moteur.reglage.h.to_bits().to_le_bytes());
+                octets.extend_from_slice(&(moteur.substances.len() as u32).to_le_bytes());
+                for substance in &moteur.substances {
+                    for valeur in [substance.aversion, substance.absorption, substance.perte] {
+                        octets.extend_from_slice(&valeur.to_bits().to_le_bytes());
+                    }
+                }
+                octets.extend_from_slice(&(moteur.jours.len() as u32).to_le_bytes());
+                for jour in &moteur.jours {
+                    match jour {
+                        Some(repulsif) => {
+                            octets.extend_from_slice(&(repulsif.substance as u32).to_le_bytes());
+                            octets.extend_from_slice(&repulsif.concentration.to_bits().to_le_bytes());
+                        }
+                        None => {
+                            octets.extend_from_slice(&u32::MAX.to_le_bytes());
+                            octets.extend_from_slice(&0.0_f64.to_bits().to_le_bytes());
+                        }
+                    }
+                }
+                let journees = moteur.protocole.journees();
+                octets.extend_from_slice(&(journees.len() as u32).to_le_bytes());
+                for journee in journees {
+                    octets.extend_from_slice(&journee.entree.unwrap_or(u32::MAX).to_le_bytes());
+                    octets.extend_from_slice(&journee.sortie.unwrap_or(u32::MAX).to_le_bytes());
+                    for &teneur in &journee.teneurs {
+                        octets.extend_from_slice(&teneur.to_bits().to_le_bytes());
+                    }
+                }
+                let passage = moteur.protocole.passage();
+                let etat = passage.journee();
+                octets.extend_from_slice(&passage.temps().to_le_bytes());
+                octets.extend_from_slice(&passage.avance().to_bits().to_le_bytes());
+                octets.extend_from_slice(&etat.entree.unwrap_or(u32::MAX).to_le_bytes());
+                octets.extend_from_slice(&etat.sortie.unwrap_or(u32::MAX).to_le_bytes());
+                for &case in passage.cases() {
+                    octets.extend_from_slice(&(case as u32).to_le_bytes());
+                }
+                for &teneur in passage.teneurs() {
+                    octets.extend_from_slice(&teneur.to_bits().to_le_bytes());
+                }
+            }
         }
         octets.extend_from_slice(&self.alea.octets());
         sha256_hex(&octets)
@@ -1412,6 +1839,7 @@ impl Deroule {
                 let reference = reference_agent(concentrations);
                 apercu_souvenir(graphe, memoire.conductivites(), concentrations, reference_tubes, reference, echelle)
             }
+            Moteur::Pont(moteur) => moteur.protocole.apercu(echelle),
         };
         let apercu = ecrire_png(image.largeur, image.hauteur, &image.rvb);
         Some(Sortie { empreinte: self.empreinte(), mesures: self.mesures.clone(), apercu })
