@@ -152,10 +152,11 @@
 //! suivants commencent avec les teneurs calculées, qui restent des nombres finis `>= 0.0` : ils ne peuvent plus
 //! échouer.
 
-#![allow(dead_code, unused_mut, unused_variables)]
+use std::cmp::Ordering;
 
-use crate::graphe::Graphe;
-use crate::rendu::Image;
+use crate::chemins::plus_courts;
+use crate::graphe::{Arete, Graphe};
+use crate::rendu::{self, Image};
 
 /// La plus grande absorption permise.
 pub const ABSORPTION_MAX: f64 = 100.0;
@@ -249,27 +250,57 @@ impl Arene {
     ///
     /// `Taille`, puis `Noeud` (voir « Les vérifications »).
     pub fn new(graphe: Graphe, pont: Vec<bool>, depart: usize, arrivee: usize) -> Result<Arene, ErreurPont> {
-        todo!()
+        let n = graphe.nb_noeuds();
+        if pont.len() != n {
+            return Err(ErreurPont::Taille);
+        }
+        if depart >= n || arrivee >= n || depart == arrivee || pont[depart] || pont[arrivee] {
+            return Err(ErreurPont::Noeud);
+        }
+        let du_depart = plus_courts(&graphe, depart).distances;
+        if !du_depart[arrivee].is_finite() {
+            return Err(ErreurPont::Noeud);
+        }
+        let vers_arrivee = plus_courts(&graphe, arrivee).distances;
+        Ok(Arene { graphe, pont, depart, arrivee, du_depart, vers_arrivee })
+    }
+
+    /// Les `cases` cases du matin : les plus petites distances `du_depart`, à égalité le plus petit indice.
+    fn cases_du_matin(&self, cases: usize) -> Vec<usize> {
+        let mut choix: Vec<usize> = (0..self.graphe.nb_noeuds()).filter(|&i| self.du_depart[i].is_finite()).collect();
+        choix.sort_by(|&a, &b| {
+            let (da, db) = (self.du_depart[a], self.du_depart[b]);
+            if da < db {
+                Ordering::Less
+            } else if da > db {
+                Ordering::Greater
+            } else {
+                a.cmp(&b)
+            }
+        });
+        choix.truncate(cases);
+        choix.sort_unstable();
+        choix
     }
 
     /// Le graphe des cases.
     pub fn graphe(&self) -> &Graphe {
-        todo!()
+        &self.graphe
     }
 
     /// Pour chaque case, si elle est sur le pont.
     pub fn pont(&self) -> &[bool] {
-        todo!()
+        &self.pont
     }
 
     /// L'ancienne nourriture, où le blob est posé chaque matin.
     pub fn depart(&self) -> usize {
-        todo!()
+        self.depart
     }
 
     /// La nouvelle nourriture.
     pub fn arrivee(&self) -> usize {
-        todo!()
+        self.arrivee
     }
 }
 
@@ -282,6 +313,83 @@ pub struct Mouvement {
     pub pointe: usize,
     /// La case occupée qu'il abandonne.
     pub arriere: usize,
+}
+
+/// Le mouvement en cours, recalculé depuis les cases occupées (triées par indice croissant).
+fn calculer_mouvement(arene: &Arene, cases: &[usize]) -> Option<Mouvement> {
+    let graphe = &arene.graphe;
+    let n = graphe.nb_noeuds();
+    let mut occupe = vec![false; n];
+    for &c in cases {
+        occupe[c] = true;
+    }
+
+    // 1. `neuve` : la case libre qui touche le blob, de plus petite distance `d`, à égalité le plus petit indice.
+    let mut neuve: Option<usize> = None;
+    for i in 0..n {
+        if occupe[i] {
+            continue;
+        }
+        let touche = graphe.incidentes(i).iter().any(|&e| {
+            let arete = &graphe.aretes()[e];
+            let autre = if arete.a == i { arete.b } else { arete.a };
+            occupe[autre]
+        });
+        if touche && neuve.is_none_or(|x| arene.vers_arrivee[i] < arene.vers_arrivee[x]) {
+            neuve = Some(i);
+        }
+    }
+    let neuve = neuve?;
+
+    // 2. `pointe` : la case occupée qui touche `neuve`, de plus petite distance `d`, à égalité le plus petit indice.
+    let mut pointe: Option<usize> = None;
+    for &e in graphe.incidentes(neuve) {
+        let arete = &graphe.aretes()[e];
+        let autre = if arete.a == neuve { arete.b } else { arete.a };
+        if !occupe[autre] {
+            continue;
+        }
+        let remplace = match pointe {
+            None => true,
+            Some(x) => {
+                let (da, dx) = (arene.vers_arrivee[autre], arene.vers_arrivee[x]);
+                da < dx || (da == dx && autre < x)
+            }
+        };
+        if remplace {
+            pointe = Some(autre);
+        }
+    }
+    let pointe = pointe?;
+
+    // 3. `arriere` : la case occupée la plus loin de `pointe` par le blob, à égalité le plus grand indice.
+    let mut rang = vec![usize::MAX; n];
+    for (k, &c) in cases.iter().enumerate() {
+        rang[c] = k;
+    }
+    let noeuds = cases.iter().map(|&c| graphe.noeuds()[c]).collect();
+    let mut aretes = Vec::new();
+    for arete in graphe.aretes() {
+        if occupe[arete.a] && occupe[arete.b] {
+            aretes.push(Arete { a: rang[arete.a], b: rang[arete.b], longueur: arete.longueur, cout: arete.cout });
+        }
+    }
+    let blob = Graphe::new(noeuds, aretes).expect("le graphe des cases occupées est valide");
+    let distances = plus_courts(&blob, rang[pointe]).distances;
+    let mut arriere = cases[0];
+    let mut loin = distances[0];
+    for k in 1..cases.len() {
+        if distances[k] >= loin {
+            loin = distances[k];
+            arriere = cases[k];
+        }
+    }
+
+    if arene.vers_arrivee[neuve] >= arene.vers_arrivee[arriere] {
+        None
+    } else {
+        Some(Mouvement { neuve, pointe, arriere })
+    }
 }
 
 /// Ce qu'un jour a donné.
@@ -299,7 +407,10 @@ pub struct Journee {
 impl Journee {
     /// La durée de la traversée, en pas : `sortie - entree` ; `None` si le pont n'a pas été passé.
     pub fn traversee(&self) -> Option<u32> {
-        todo!()
+        match (self.entree, self.sortie) {
+            (Some(entree), Some(sortie)) => Some(sortie - entree),
+            _ => None,
+        }
     }
 }
 
@@ -332,48 +443,143 @@ impl Passage {
         repulsif: Option<Repulsif>,
         teneurs: &[f64],
     ) -> Result<Passage, ErreurPont> {
-        todo!()
+        if teneurs.len() != substances.len() {
+            return Err(ErreurPont::Taille);
+        }
+        let atteintes = arene.du_depart.iter().filter(|d| d.is_finite()).count();
+        if reglage.cases < 2 || reglage.cases > atteintes {
+            return Err(ErreurPont::Cases);
+        }
+        let pas_ok = reglage.h.is_finite() && reglage.h > 0.0 && reglage.h < 1.0;
+        if !pas_ok {
+            return Err(ErreurPont::Pas);
+        }
+        let debit_ok = reglage.debit.is_finite() && reglage.debit > 0.0;
+        if !debit_ok || reglage.h * reglage.debit > 1.0 {
+            return Err(ErreurPont::Debit);
+        }
+        for (i, substance) in substances.iter().enumerate() {
+            let aversion_ok = substance.aversion >= 0.0 && substance.aversion < 1.0;
+            let absorption_ok = substance.absorption >= 0.0 && substance.absorption <= ABSORPTION_MAX;
+            let perte_ok = substance.perte.is_finite() && substance.perte >= 0.0;
+            let frein_ok = reglage.h * substance.perte <= 0.5;
+            if !(aversion_ok && absorption_ok && perte_ok && frein_ok) {
+                return Err(ErreurPont::Substance(i));
+            }
+        }
+        if let Some(r) = repulsif {
+            let accepte = r.substance < substances.len() && r.concentration > 0.0 && r.concentration <= 1.0;
+            if !accepte {
+                return Err(ErreurPont::Repulsif);
+            }
+        }
+        for (i, &m) in teneurs.iter().enumerate() {
+            let accepte = m.is_finite() && m >= 0.0;
+            if !accepte {
+                return Err(ErreurPont::Teneur(i));
+            }
+        }
+        let matin = arene.cases_du_matin(reglage.cases);
+        if matin.iter().any(|&c| arene.pont[c]) {
+            return Err(ErreurPont::BlobSurLePont);
+        }
+        let mouvement = calculer_mouvement(arene, &matin);
+        Ok(Passage {
+            reglage: *reglage,
+            substances: substances.to_vec(),
+            repulsif,
+            cases: matin,
+            teneurs: teneurs.to_vec(),
+            avance: 0.0,
+            temps: 0,
+            mouvement,
+            entree: None,
+            sortie: None,
+        })
     }
 
     /// Joue un pas (voir « Un pas, à la lettre »). `arene` est celle du constructeur (avec une autre, le résultat n'est
     /// pas défini).
     pub fn avancer(&mut self, arene: &Arene) {
-        todo!()
+        let mouvement = self.mouvement;
+        let n = self.cases.iter().filter(|&&c| arene.pont[c]).count() as f64;
+        let grand_n = self.reglage.cases as f64;
+        let h = self.reglage.h;
+
+        if let Some(m) = mouvement {
+            let mut a = 0.0;
+            if let Some(r) = self.repulsif
+                && (arene.pont[m.pointe] || arene.pont[m.neuve])
+            {
+                a = (self.substances[r.substance].aversion * r.concentration) / (1.0 + self.teneurs[r.substance]);
+            }
+            self.avance += h * (self.reglage.debit * (1.0 - a));
+        }
+
+        for (s, substance) in self.substances.iter().enumerate() {
+            let mut e = 0.0;
+            if let Some(r) = self.repulsif
+                && r.substance == s
+            {
+                e = (substance.absorption * r.concentration) * (n / grand_n);
+            }
+            let m = self.teneurs[s];
+            self.teneurs[s] = m + h * (e - substance.perte * m);
+        }
+
+        self.temps += 1;
+
+        if let Some(m) = mouvement
+            && self.avance >= 1.0
+        {
+            self.avance -= 1.0;
+            let pos = self.cases.binary_search(&m.arriere).expect("la case arrière est occupée");
+            self.cases.remove(pos);
+            let pos = self.cases.partition_point(|&c| c < m.neuve);
+            self.cases.insert(pos, m.neuve);
+            if arene.pont[m.neuve] && self.entree.is_none() {
+                self.entree = Some(self.temps);
+            }
+            if !arene.pont[m.neuve] && self.entree.is_some() && self.sortie.is_none() {
+                self.sortie = Some(self.temps);
+            }
+            self.mouvement = calculer_mouvement(arene, &self.cases);
+        }
     }
 
     /// Les cases occupées, par indice croissant.
     pub fn cases(&self) -> &[usize] {
-        todo!()
+        &self.cases
     }
 
     /// Les teneurs du blob, une par substance.
     pub fn teneurs(&self) -> &[f64] {
-        todo!()
+        &self.teneurs
     }
 
     /// Ce que le blob a déjà rempli de la case `neuve`, entre `0.0` et `1.0` ; une fois rassemblé, ce qu'il en restait.
     pub fn avance(&self) -> f64 {
-        todo!()
+        self.avance
     }
 
     /// Le nombre de pas joués.
     pub fn temps(&self) -> u32 {
-        todo!()
+        self.temps
     }
 
     /// Le mouvement en cours ; `None` si le blob est rassemblé.
     pub fn mouvement(&self) -> Option<Mouvement> {
-        todo!()
+        self.mouvement
     }
 
     /// Le nombre de cases du blob qui sont sur le pont.
     pub fn sur_le_pont(&self, arene: &Arene) -> usize {
-        todo!()
+        self.cases.iter().filter(|&&c| arene.pont[c]).count()
     }
 
     /// Ce que ce jour a donné jusqu'ici.
     pub fn journee(&self) -> Journee {
-        todo!()
+        Journee { entree: self.entree, sortie: self.sortie, teneurs: self.teneurs.clone() }
     }
 }
 
@@ -415,49 +621,97 @@ impl Protocole {
         jours: Vec<Option<Repulsif>>,
         pas_par_jour: u32,
     ) -> Result<Protocole, ErreurPont> {
-        todo!()
+        if jours.is_empty() || pas_par_jour == 0 {
+            return Err(ErreurPont::Jours);
+        }
+        let Some(nombre) = u32::try_from(jours.len()).ok().and_then(|j| j.checked_mul(pas_par_jour)) else {
+            return Err(ErreurPont::Jours);
+        };
+        let teneurs_nulles = vec![0.0; substances.len()];
+        let passage = Passage::new(&arene, &reglage, &substances, jours[0], &teneurs_nulles)?;
+        for (j, repulsif) in jours.iter().enumerate().skip(1) {
+            if let Some(r) = *repulsif {
+                let accepte = r.substance < substances.len() && r.concentration > 0.0 && r.concentration <= 1.0;
+                if !accepte {
+                    return Err(ErreurPont::Jour(j));
+                }
+            }
+        }
+        Ok(Protocole {
+            arene,
+            reglage,
+            substances,
+            jours,
+            pas_par_jour,
+            nombre,
+            temps: 0,
+            passage,
+            journees: Vec::new(),
+            photos: Vec::new(),
+        })
     }
 
     /// Joue un pas du jour en cours : `true` s'il a été joué, `false` si le dernier jour était déjà fini (rien ne
     /// change alors). Au dernier pas d'un jour, sa [`Journee`] est rangée ; s'il reste un jour, son passage commence
     /// aussitôt.
     pub fn avancer(&mut self) -> bool {
-        todo!()
+        if self.temps >= self.nombre {
+            return false;
+        }
+        let pas = self.passage.temps();
+        if pas == self.pas_par_jour / 6 {
+            self.photos.push(Photo { cases: self.passage.cases().to_vec(), teneurs: self.passage.teneurs().to_vec() });
+        }
+        self.passage.avancer(&self.arene);
+        self.temps += 1;
+        if self.passage.temps() == self.pas_par_jour {
+            let journee = self.passage.journee();
+            let teneurs = journee.teneurs.clone();
+            self.journees.push(journee);
+            if self.journees.len() < self.jours.len() {
+                let repulsif = self.jours[self.journees.len()];
+                let suivant = Passage::new(&self.arene, &self.reglage, &self.substances, repulsif, &teneurs)
+                    .expect("un jour validé se lance");
+                self.passage = suivant;
+            }
+        }
+        true
     }
 
     /// Joue tous les pas qui restent et rend les journées.
     pub fn finir(mut self) -> Vec<Journee> {
-        todo!()
+        while self.avancer() {}
+        self.journees
     }
 
     /// L'arène.
     pub fn arene(&self) -> &Arene {
-        todo!()
+        &self.arene
     }
 
     /// Le nombre de pas joués depuis le premier matin.
     pub fn temps(&self) -> u32 {
-        todo!()
+        self.temps
     }
 
     /// Le nombre de pas du protocole entier.
     pub fn nombre(&self) -> u32 {
-        todo!()
+        self.nombre
     }
 
     /// Le passage en cours ; après le dernier pas, celui du dernier jour, au soir.
     pub fn passage(&self) -> &Passage {
-        todo!()
+        &self.passage
     }
 
     /// Les journées finies, dans l'ordre.
     pub fn journees(&self) -> &[Journee] {
-        todo!()
+        &self.journees
     }
 
     /// Les photos déjà prises, dans l'ordre des jours.
     pub fn photos(&self) -> &[Photo] {
-        todo!()
+        &self.photos
     }
 
     /// La planche des photos déjà prises (voir « La planche »).
@@ -466,6 +720,78 @@ impl Protocole {
     ///
     /// Si `echelle` vaut 0 ou si aucune photo n'est encore prise.
     pub fn apercu(&self, echelle: u32) -> Image {
-        todo!()
+        assert!(echelle > 0, "l'échelle doit être strictement positive");
+        assert!(!self.photos.is_empty(), "aucune photo n'est encore prise");
+        let noeuds = self.arene.graphe().noeuds();
+        let premier = noeuds[0];
+        let mut xmin = i64::from(premier.x);
+        let mut xmax = xmin;
+        let mut ymin = i64::from(premier.y);
+        let mut ymax = ymin;
+        let mut emax = premier.etage;
+        for noeud in &noeuds[1..] {
+            let x = i64::from(noeud.x);
+            let y = i64::from(noeud.y);
+            xmin = xmin.min(x);
+            xmax = xmax.max(x);
+            ymin = ymin.min(y);
+            ymax = ymax.max(y);
+            emax = emax.max(noeud.etage);
+        }
+        let w = xmax - xmin + 1;
+        let th = ymax - ymin + 1;
+        let j_max = self.photos.len() as i64;
+        let largeur = ((i64::from(emax) + 1) * w + i64::from(emax)) as usize;
+        let hauteur = (j_max * th + (j_max - 1)) as usize;
+        let mut points = vec![rendu::FOND; largeur * hauteur];
+        let n = noeuds.len();
+        for (j, photo) in self.photos.iter().enumerate() {
+            let mut t = 0.0;
+            for &teneur in &photo.teneurs {
+                t += teneur;
+            }
+            let niveau = ((t / (1.0 + t)) * 255.0).round() as u32;
+            let couleur_blob = melange(BLOB, CHARGE, niveau);
+            let mut occupe = vec![false; n];
+            for &c in &photo.cases {
+                occupe[c] = true;
+            }
+            let enduit = self.jours[j].is_some();
+            for (i, noeud) in noeuds.iter().enumerate() {
+                let couleur = if occupe[i] {
+                    couleur_blob
+                } else if i == self.arene.depart || i == self.arene.arrivee {
+                    NOURRITURE
+                } else if self.arene.pont[i] {
+                    if enduit { ENDUIT } else { GELOSE }
+                } else {
+                    CASE
+                };
+                let col = i64::from(noeud.etage) * (w + 1) + (i64::from(noeud.x) - xmin);
+                let ligne = j as i64 * (th + 1) + (i64::from(noeud.y) - ymin);
+                points[ligne as usize * largeur + col as usize] = couleur;
+            }
+        }
+        let grand_largeur = largeur * echelle as usize;
+        let grand_hauteur = hauteur * echelle as usize;
+        let mut rvb = Vec::with_capacity(3 * grand_largeur * grand_hauteur);
+        for ligne in 0..hauteur {
+            let mut rangee = Vec::with_capacity(3 * grand_largeur);
+            for &couleur in &points[ligne * largeur..(ligne + 1) * largeur] {
+                for _ in 0..echelle {
+                    rangee.extend_from_slice(&couleur);
+                }
+            }
+            for _ in 0..echelle {
+                rvb.extend_from_slice(&rangee);
+            }
+        }
+        Image { largeur: grand_largeur as u32, hauteur: grand_hauteur as u32, rvb }
     }
+}
+
+/// Le mélange entier de deux couleurs, canal par canal, pour un niveau `n` dans `[0 ; 255]`.
+fn melange(a: [u8; 3], b: [u8; 3], n: u32) -> [u8; 3] {
+    let canal = |x: u8, y: u8| -> u8 { ((u32::from(x) * (255 - n) + u32::from(y) * n + 127) / 255) as u8 };
+    [canal(a[0], b[0]), canal(a[1], b[1]), canal(a[2], b[2])]
 }
