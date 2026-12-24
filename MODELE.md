@@ -506,6 +506,145 @@ pas.
 - **Le supplément de l'article, les durées réelles et les tubes d'un vrai blob** : non lus, non comparés. Aucune mesure
   n'a été faite sur des tubes de diamètres variables : `D` est ici une conductivité sans dimension.
 
+## Étape 3 (il apprend) : un pont à franchir, jour après jour
+
+Un blob posé sur sa nourriture doit passer un pont pour en atteindre une autre. Si le pont porte une substance qu'il
+évite (du sel, de la quinine), il traîne ; mais jour après jour il passe plus vite, et deux jours sans la substance lui
+rendent son aversion. L'étape pose une question, dont la réponse pouvait être non : **une mémoire faite de la seule
+substance absorbée, qui s'oublie à la vitesse mesurée par la chimie, suffit-elle à donner, jour après jour, le rapport
+du temps des blobs exposés à celui de leurs témoins ?** Les valeurs attendues des tests, chacune avec sa source, et le
+critère, écrit et daté avant toute mesure, sont dans `references/etape-3-valeurs.md`.
+
+### Ce qui vient des articles, et ce qui est à nous : `habituation`
+
+- **L'expérience** : Boisseau, Vogel et Dussutour (Proc. R. Soc. B 283, 20160446, 2016 : quinine et caféine), puis Vogel
+  et Dussutour (Proc. R. Soc. B 283, 20162382, 2016 : sel). Un pont de gélose de 13 mm, un passage par jour : cinq jours
+  avec la substance, un test le sixième, deux jours de gélose simple, un dernier test. Lu : les articles, leurs figures
+  mesurées au pixel. **Non lu** : leurs suppléments et leurs données brutes.
+- **Le mécanisme** : Boussard, Delescluse, Pérez-Escudero et Dussutour (Phil. Trans. R. Soc. B 374, 20180368, 2019). Un
+  blob nourri de sel en absorbe ; plus il en contient, moins il est averse ; il le rejette quand il n'en trouve plus ;
+  forcé d'en absorber, un blob jamais entraîné devient moins averse. Les auteurs proposent que la substance absorbée
+  soit la mémoire, une « mémoire qui circule » ; pour la quinine et la caféine, ils ne font que le supposer.
+- **À nous** : toute la mise en équations (voir « Le modèle »), l'arène, les nombres. Nous n'avons trouvé aucun article
+  qui donne ce modèle.
+- **Ce qui existe déjà** : Nishi, Tero, Nishigami et Nakagaki (prépublication bioRxiv, 2025) ont un modèle de la même
+  expérience, à deux compartiments ; sa mémoire est un produit interne du blob, pas la substance absorbée. Il suit lui
+  aussi la quinine. Rien n'en est repris ici.
+
+### Le modèle
+
+Le blob est un groupe de cases, toujours le même nombre (49 dans les deux scénarios), sur une grille où une case vaut un
+millimètre. Il rampe : la case la plus en arrière passe devant, sur le plus court chemin vers la nourriture. Il avance
+d'un débit `I0`, que l'aversion freine tant que sa pointe est sur le pont, et il porte une teneur `m` par substance, la
+même pour tout le blob :
+
+```text
+avance  <-  avance + h * I0 * (1 - a)          a = α C / (1 + m)     (0 hors du pont, ou sur de la gélose)
+m       <-  m + h * (u C n / N - k m)          n / N : la part du blob posée sur le pont
+```
+
+`C` est la concentration du pont, `α` l'aversion d'un naïf, `u` l'absorption, `k` l'oubli. Quand l'avance atteint 1, le
+blob prend une case. **Rien d'autre que les teneurs ne passe d'un jour au suivant** : chaque matin, le blob est reposé
+sur l'ancienne nourriture, dans une arène neuve, comme dans l'expérience. Un pas de `0.1` vaut une minute, un jour 1440
+pas. Aucun tirage : la graine n'entre que dans l'empreinte.
+
+**Les tubes n'y sont pas**, et c'est un choix : le débit est imposé, comme aux étapes 1 et 2, donc ni l'épaisseur des
+tubes ni la forme du réseau ne changeraient un temps de passage. Ils reviendront à l'étape 4, où la substance passera
+d'un blob à l'autre par une veine.
+
+### Ce qui est calé, et ce qui est prédit
+
+- **L'échelle de temps** : la gélose se passe en 130 minutes (sel) et en 75 (quinine, une autre souche).
+- **L'oubli** ne vient pas du comportement mais de la chimie : Boussard et al. mesurent le sodium dans le blob, et deux
+  jours de repos en laissent 14,6 % (à cinq points près, d'après leurs barres d'erreur). La quinine a le même oubli :
+  **une hypothèse**, nous n'avons trouvé aucune mesure.
+- **Deux nombres par substance** (`α` et `u`) sont calés sur les jours 1 et 2.
+- **Tout le reste est prédit** : les jours 3 à 6 et le jour 9.
+
+On compare chaque jour le rapport du temps des blobs exposés à celui des témoins du même jour, parce que, dans l'étude
+du sel, les témoins accélèrent eux aussi au fil des jours (de 201 à 132 minutes), ce que le modèle n'explique pas.
+
+### Ce que le modèle donne
+
+Le temps de traversée des blobs exposés, en fois celui des témoins du même jour :
+
+| Jour | Sel, publié | Sel, calculé | Écart | Quinine, publié | Quinine, calculé | Écart |
+|---|---|---|---|---|---|---|
+| 1 (calé) | 2,45 | 2,45 | −0,2 % | 2,82 | 2,81 | −0,2 % |
+| 2 (calé) | 1,63 | 1,62 | −0,4 % | 2,11 | 2,11 | −0,2 % |
+| 3 | 1,57 | 1,53 | −2,5 % | 2,10 | 1,99 | −5,4 % |
+| 4 | 1,58 | 1,51 | −4,6 % | 2,09 | 1,93 | −7,5 % |
+| 5 | 1,55 | 1,49 | −3,7 % | 1,97 | 1,92 | −2,5 % |
+| 6 (test) | 0,56 | 0,61 | +9,3 % | 0,65 | 0,68 | +5,3 % |
+| 9 (après deux jours de gélose) | 0,98 | 0,96 | −1,9 % | 0,94 | 0,97 | +3,8 % |
+
+- **La réponse est oui, à 15 % près** (la tolérance écrite d'avance ; l'incertitude de ces rapports, tirée des
+  intervalles publiés, va de 7 à 14 %) : les dix rapports prédits y sont, le pire à 9,3 %. Pour la quinine, ce oui tient
+  à l'hypothèse d'un même oubli. Après deux jours de gélose, le blob a regagné 69 % (sel) et 76 % (quinine) de ce que
+  l'entraînement lui avait fait perdre.
+- **Il ne confond pas** : entraîné au sel, il passe la quinine comme un blob neuf, et l'inverse. Dans le modèle, c'est
+  exact par construction : chaque substance a sa teneur.
+- **Deux autres expériences, sans rien recaler** : après six jours posé sur une nourriture salée, il lui reste 17 % de
+  son aversion (publié : 8 % ; permis : 20 %) ; après deux heures d'absorption forcée, 57 % (permis : de 15 à 65 % ;
+  publié : 37 % sur la vitesse d'expansion, et 56 % sur le premier pseudopode, un écart que les auteurs ne trouvent pas
+  significatif).
+- **Le critère sait dire non** : sans oubli, le même modèle, recalé de la même façon, manque le jour 9 de 27 % (sel) et
+  de 30 % (quinine). Et le comportement seul admet le même oubli : recalé pour chaque valeur, le modèle ne passe que
+  s'il reste de 5 à 22 % environ du sel après deux jours ; les 14,6 % de la chimie sont dedans.
+
+`scenarios/pont-sel.txt` et `scenarios/pont-quinine.txt` rejouent les neuf jours ; `apercus/etape-3-courbe.png` montre
+le tableau, et `apercus/etape-3-pont-*.png` le blob à la même heure, jour après jour.
+
+### Les directives et les sorties
+
+`pont <x0> <y0> <x1> <y1> <etage>`, `blob <cases> <debit>`, `substance <nom> <aversion> <absorption> <perte>` et
+`jour <nom> <concentration>` (ou `jour gelose`) dans `lancer`, avec `source`, `puits` et `pas` (le nombre de pas par
+jour). L'état s'écrit sous l'étiquette `PHYSAR04` ; le CSV a une ligne par jour (l'entrée sur le pont, la traversée, les
+teneurs du soir) ; l'aperçu est une planche, une photo par jour. Le pont n'est pas dans la page : le module
+`docs/physarum.wasm` n'est pas reconstruit, parce que ce que calculent ses huit scénarios ne change pas.
+
+### Ce que cette étape n'établit pas
+
+- **Les minutes ne sont pas retrouvées, seulement les rapports.** Le premier jour, le blob du modèle passe le sel en 318
+  minutes ; l'article en mesure 494 (−36 %) : ses témoins partent lents et accélèrent (201 minutes, puis 132 au
+  cinquième jour), quand ceux du modèle mettent 130 minutes chaque jour sur la gélose. Au jour 6, il passe la quinine en
+  144 minutes, contre 117 (+23 %) : le témoin, qui la rencontre pour la première fois, la passe en 180 minutes dans
+  l'article et en 211 dans le modèle. Le tableau des minutes est dans la fiche.
+- **« Suffit » ne veut pas dire « c'est ainsi ».** Un autre mécanisme peut donner les mêmes temps : celui de Nishi et
+  al. suit la quinine avec une autre mémoire. Rien ici ne prouve que la substance absorbée soit la mémoire du blob.
+- **Les jours 3, 4, 5 et 9 prouvent peu** : une règle toute bête (tout s'apprend le premier jour, tout s'oublie en deux
+  jours) les donne déjà à 7 % près. Seul le jour 6 la fait tomber (+19 % pour le sel, +15,5 % pour la quinine) ; le jour
+  9 montre seulement qu'il faut un oubli.
+- **Le point le moins bon est le test du sel** (jour 6, +9,3 %) : le blob du modèle garde un peu trop d'aversion à la
+  fin de l'entraînement. Et l'aversion qui reste après six jours sur du sel est **deux fois** celle publiée : la limite
+  permise est tenue de peu.
+- **La forme `1 / (1 + m)` est un choix**, que rien dans les articles n'impose, et le critère ne la choisit pas :
+  recalées de la même façon, `exp(-m)`, `max(0, 1 - m)` et `1 / (1 + m)²` le tiennent aussi, et laissent moins
+  d'aversion après six jours sur du sel (7, 0 et 13 % au lieu de 17). Elle comptera à l'étape 4 : avec elle, un blob qui
+  n'aurait que la moitié de la teneur ne garderait que les trois quarts de l'effet (0,29 contre 0,39 sur l'indice
+  publié), quand Vogel et Dussutour trouvent un blob naïf presque aussi habitué que son voisin après trois heures de
+  fusion (0,36 contre 0,40).
+- **L'oubli de la quinine est supposé**, et celui du sel n'est pas tout à fait une exponentielle : les auteurs trouvent
+  14,6 % après deux jours et 16,3 % après trois, quand le modèle continue d'oublier.
+- **Le temps d'entrée** sur le pont baisse bien avec l'entraînement et remonte après le repos, mais beaucoup moins que
+  chez le blob (de 46 à 40 minutes ici, de 155 à 60 dans l'article, pour la quinine) : il n'est pas visé.
+- **La caféine n'y est pas** : son aversion se voit au bord du pont, pas pendant la traversée, et elle ne s'efface
+  presque pas en deux jours. Un seul oubli pour toutes les substances ne peut pas donner cela.
+- **L'absorption forcée adoucit moins que chez le blob** : le modèle compte un excès de temps sur un pont, quand
+  l'indice publié à 37 % porte sur une vitesse d'expansion. Compté en perte de vitesse dans une arène toute salée, il
+  lui resterait de 69 à 80 % de son aversion après deux heures, hors de la bande permise.
+- **Le blob a 49 cases**, quand la galette de l'expérience (18 mm de diamètre) en ferait environ 254. Recalé avec 254
+  cases dans une arène plus large, le modèle tient encore les jours 3 à 6 et 9, mais son corps n'a plus le temps de
+  passer en un jour.
+- **Ni la forme du pseudopode** (ici, un fil d'une case de large), ni la dispersion entre les blobs, ni la dormance d'un
+  mois, ni l'accélération des témoins du sel.
+- **« C'est le corps entier qui passe » n'est pas conclu** : si l'absorption s'arrêtait dès que la pointe touche la
+  nourriture, le sel serait juste à la limite (de 13 à 16 % au jour 6, selon le couple calé à 1 % près) et la quinine
+  tiendrait (de 8 à 11 %).
+- **Le temps se compte en minutes entières** : avec un blob de 37 cases, la quinine remonte d'une minute un jour sur
+  l'autre pour un couple calé sur dix environ, et la règle « ne remonte jamais » est alors manquée à la lettre ; avec 49
+  cases, tous les couples calés essayés la tiennent.
+
 ## Étape 5 (le module) : le simulateur dans le navigateur
 
 Rien de neuf ne se simule ici : l'étape ouvre le calcul des étapes 0 à 2 **pas à pas** et le met à la disposition
@@ -523,8 +662,8 @@ empreintes, les mesures et les aperçus qu'ils contrôlent n'ont pas changé.
 
 ### Le module : `vitrine`
 
-Trente-trois fonctions exportées, qui ne prennent et ne rendent que des nombres : démarrer un des huit scénarios du
-dépôt avec une graine de 64 bits, avancer de `n` pas, puis lire la géométrie un élément à la fois, et l'état un par un
+Trente-trois fonctions exportées, qui ne prennent et ne rendent que des nombres : démarrer un des huit scénarios
+embarqués avec une graine de 64 bits, avancer de `n` pas, puis lire la géométrie un élément à la fois, et l'état un par un
 ou d'un bloc (un tableau entier copié dans la mémoire du module). **Le module donne l'état, jamais une image** : le
 dessin, ses couleurs, l'épaisseur d'un tube et ses seuils sont l'affaire de la page. La doc de `vitrine` exige qu'aucune
 fonction ne panique : un appel absurde rend une valeur hors de portée ou un code, dits dans la doc ; les tests en
@@ -554,8 +693,8 @@ atteintes dans le module.
   variable `CI` est définie (comme dans la CI), et sinon passent sans rien comparer. Un module en retard sur un calcul
   que les huit scénarios jouent, aux pas et aux graines des tests, donne d'autres nombres et échoue. Un changement qui
   ne touche que ce que les tests ne lisent pas passerait.
-- **Seuls les huit scénarios du dépôt** sont dans le module ; on ne pose pas encore la nourriture ni le sel à la main
-  (la suite de l'étape 5).
+- **Seuls huit scénarios du dépôt** sont dans le module (les ponts de l'étape 3 n'y sont pas) ; on ne pose pas encore la
+  nourriture ni le sel à la main (la suite de l'étape 5).
 
 ## Étape 5 (la page) : le labyrinthe dans le navigateur
 
