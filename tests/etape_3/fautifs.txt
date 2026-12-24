@@ -1,0 +1,1503 @@
+# Des scénarios de pont que `lancer` refuse, chacun avec la ligne qu'il doit rendre, comptée à la main d'après la doc de
+# `lancer` (« Ce que fait l'étape 3 : le pont », les erreurs). Les lignes d'un scénario se comptent après son titre. Quand la
+# faute est de celles qu'on voit à la lecture (le point 1), une directive d'une autre famille suit : une faute vue trop tard
+# rendrait cette ligne-là (le point 2). Lu par `tests/etape_3_lancer.rs` ; gelé avec les tests.
+=== inconnue 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+vent 3
+loi lineaire
+=== pont-quatre-arguments 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-six-arguments 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-a-l-envers-x 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 7 0 5 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-a-l-envers-y 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 2 7 0 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-trop-large 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 12 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-trop-haut 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 3 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-autre-etage 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 1
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pont-mal-ecrit 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 -0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== second-pont 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+pont 5 0 7 2 0
+loi lineaire
+=== blob-un-argument 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-trois-arguments 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-une-case 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 1 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-trop-de-cases 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 65537 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-cases-a-virgule 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4.0 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-debit-nul 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 0
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-debit-moins-zero 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 -0
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-debit-negatif 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 -1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-debit-trop-grand 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 100.01
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== blob-debit-exposant 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1e0
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== second-blob 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+blob 4 1
+loi lineaire
+=== substance-quatre-arguments 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1
+jour sel 1
+jour gelose
+loi lineaire
+=== substance-six-arguments 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01 0
+jour sel 1
+jour gelose
+loi lineaire
+=== substance-majuscule 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance Sel 0.5 0.1 0.01
+jour gelose
+jour gelose
+loi lineaire
+=== substance-chiffre 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel2 0.5 0.1 0.01
+jour gelose
+jour gelose
+loi lineaire
+=== substance-soulignee 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel_marin 0.5 0.1 0.01
+jour gelose
+jour gelose
+loi lineaire
+=== substance-accent 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sél 0.5 0.1 0.01
+jour gelose
+jour gelose
+loi lineaire
+=== substance-dix-sept-lettres 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance abcdefghijklmnopq 0.5 0.1 0.01
+jour gelose
+jour gelose
+loi lineaire
+=== substance-gelose 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance gelose 0.5 0.1 0.01
+jour gelose
+jour gelose
+loi lineaire
+=== aversion-trop-forte 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.991 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== aversion-negative 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel -0.01 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== absorption-trop-forte 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 100.01 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== absorption-negative 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 -0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== perte-trop-forte 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 10.01
+jour sel 1
+jour gelose
+loi lineaire
+=== perte-negative 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 -0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== meme-substance 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+substance poivre 0.5 0.1 0.01
+substance sel 0.4 0.1 0.01
+loi lineaire
+=== neuvieme-substance 18
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+substance a 0.5 0.1 0.01
+substance b 0.5 0.1 0.01
+substance c 0.5 0.1 0.01
+substance d 0.5 0.1 0.01
+substance e 0.5 0.1 0.01
+substance f 0.5 0.1 0.01
+substance g 0.5 0.1 0.01
+substance h 0.5 0.1 0.01
+loi lineaire
+=== jour-sans-argument 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour
+jour gelose
+loi lineaire
+=== jour-sans-concentration 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel
+jour gelose
+loi lineaire
+=== jour-gelose-concentration 10
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose 1
+loi lineaire
+=== jour-trois-arguments 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1 1
+jour gelose
+loi lineaire
+=== jour-concentration-nulle 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 0
+jour gelose
+loi lineaire
+=== jour-concentration-moins-zero 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel -0
+jour gelose
+loi lineaire
+=== jour-concentration-trop-forte 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1.001
+jour gelose
+loi lineaire
+=== jour-majuscule 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour Sel 1
+jour gelose
+loi lineaire
+=== jour-chiffre 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel2 1
+jour gelose
+loi lineaire
+=== jour-dix-sept-lettres 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour abcdefghijklmnopq 1
+jour gelose
+loi lineaire
+=== jour-soixante-cinq 73
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+jour gelose
+loi lineaire
+=== second-source 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+source 1 1 0
+loi lineaire
+=== second-puits 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+puits 10 1 0
+loi lineaire
+=== second-pas 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+pas 60 0.25
+loi lineaire
+=== source-hors-grille 3
+grille 12 3
+voisinage 4
+source 12 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== puits-hors-grille 4
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 3 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pas-trop-long 6
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 1
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== pas-trop-nombreux 6
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 100001 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== mur-hors-grille 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 0 0 12 0 0
+loi lineaire
+=== second-cout-etage 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+cout_etage 0 0.5
+cout_etage 0 0.5
+loi lineaire
+=== deux-fautes-la-premiere 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 1 1
+substance sel 0.5 0.1 0.01
+jour sel 0
+jour gelose
+loi lineaire
+=== autre-famille-fautive 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+nourriture 0 0 0
+nourriture 99 0 0
+loi lineaire
+=== fautive-avant-autre-famille 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+jour sel 2
+loi lineaire
+=== debit-etranger-fautif 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+nourriture 0 0 0
+debit 21
+loi lineaire
+=== loi-etrangere-fautive 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+loi cubique
+loi lineaire
+=== agent-etranger-fautif 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+agent 1 1 0.1
+loi lineaire
+=== agent-etranger-hors-bornes 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+agent 1 0 0.1 0.1
+loi lineaire
+=== stimulus-etranger-fautif 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+stimulus 0 0 0 1 5 5
+loi lineaire
+=== nourriture-etrangere-en-double 13
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+nourriture 0 0 0
+nourriture 0 0 0
+loi lineaire
+=== second-debit-etranger 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+debit 1
+loi lineaire
+=== seconde-loi-etrangere 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+loi lineaire
+loi lineaire
+=== second-agent-etranger 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+agent 1 1 0.1 0.1
+agent 1 1 0.1 0.1
+loi lineaire
+=== dix-septieme-nourriture 27
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+nourriture 0 0 0
+nourriture 1 0 0
+nourriture 2 0 0
+nourriture 3 0 0
+nourriture 4 0 0
+nourriture 5 0 0
+nourriture 6 0 0
+nourriture 7 0 0
+nourriture 8 0 0
+nourriture 9 0 0
+nourriture 10 0 0
+nourriture 11 0 0
+nourriture 0 1 0
+nourriture 1 1 0
+nourriture 2 1 0
+nourriture 3 1 0
+nourriture 4 1 0
+loi lineaire
+=== dix-septieme-stimulus 27
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+stimulus 0 0 0 1 0 5
+loi lineaire
+=== nourriture 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+nourriture 0 0 0
+=== debit 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+debit 1
+=== loi 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== agent 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+agent 1 1 0.1 0.1
+=== stimulus 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+stimulus 0 0 0 1 0 5
+=== deux-autres-familles 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 0 0 0 0 0
+loi lineaire
+nourriture 0 0 0
+=== autre-famille-avant-meme-noeud 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 1 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== autre-famille-avant-manque 3
+grille 12 3
+blob 4 1
+debit 1
+=== aux-bornes-du-haut 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 65536 100
+substance abcdefghijklmnop 0.99 100 10
+jour abcdefghijklmnop 1
+jour gelose
+loi lineaire
+=== aux-bornes-du-bas 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 2 0.0001
+substance a 0 0 0
+jour a 0.0001
+jour gelose
+loi lineaire
+=== entre-les-bornes 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 100 50
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+loi lineaire
+=== meme-noeud 4
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 1 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== meme-noeud-puits-d-abord 4
+grille 12 3
+voisinage 4
+puits 1 1 0
+source 1 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== meme-noeud-avant-manque 4
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 1 1 0
+pont 5 0 7 2 0
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== manque-source 3
+grille 12 3
+voisinage 4
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== manque-puits 3
+grille 12 3
+voisinage 4
+source 1 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== manque-pont 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== manque-pas 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== manque-blob 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== manque-jour 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+=== manque-tout-sauf-mur 1
+mur 0 0 0 0 0
+grille 12 3
+substance sel 0.5 0.1 0.01
+=== manque-avant-jour-inconnu 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sucre 1
+jour gelose
+=== des-tubes-et-un-pont 2
+grille 12 3
+source 1 1 0
+puits 10 1 0
+pas 60 0.25
+pont 5 0 7 2 0
+=== des-tubes-et-un-blob 2
+grille 12 3
+source 1 1 0
+puits 10 1 0
+pas 60 0.25
+blob 4 1
+=== des-tubes-et-un-substance 2
+grille 12 3
+source 1 1 0
+puits 10 1 0
+pas 60 0.25
+substance sel 0.5 0.1 0.01
+=== des-tubes-et-un-jour 2
+grille 12 3
+source 1 1 0
+puits 10 1 0
+pas 60 0.25
+jour gelose
+=== jour-par-le-debut-du-nom 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance selle 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== jour-nom-prolonge 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sels 1
+jour gelose
+=== jour-inconnu 9
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sucre 1
+jour gelose
+=== deux-jours-inconnus 11
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+jour sucre 1
+jour poivre 1
+=== jour-inconnu-avant-mur 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 10 1 10 1 0
+jour sucre 1
+=== puits-mure 4
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 10 1 10 1 0
+=== source-muree 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 1 1 1 1 0
+=== source-coupee 3
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 8 0 8 2 0
+=== mure-avant-pont-sur-la-source 4
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 0 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+mur 10 1 10 1 0
+=== pont-sur-la-source 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 0 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== pont-sur-le-puits 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 11 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== pont-avant-zero-pas 5
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 11 2 0
+pas 0 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== zero-pas 6
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 0 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== zero-pas-avant-blob 6
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 0 0.25
+blob 40 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== blob-plus-grand-que-l-arene 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 37 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== blob-de-toute-l-arene 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 36 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== blob-sur-le-pont 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 15 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== blob-trop-rapide 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 4.01
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+=== perte-et-pas 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 2.01
+jour sel 1
+jour gelose
+=== perte-et-pas-la-seconde 12
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 1
+substance sel 0.5 0.1 0.01
+jour sel 1
+jour gelose
+substance poivre 0.5 0.1 2
+substance cumin 0.5 0.1 3
+substance thym 0.5 0.1 4
+=== blob-rapide-avant-perte 7
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 4 5
+substance sel 0.5 0.1 3
+jour sel 1
+jour gelose
+=== perte-avant-blob-sur-le-pont 8
+grille 12 3
+voisinage 4
+source 1 1 0
+puits 10 1 0
+pont 5 0 7 2 0
+pas 60 0.25
+blob 15 1
+substance sel 0.5 0.1 3
+jour sel 1
+jour gelose

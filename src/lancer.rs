@@ -324,6 +324,103 @@
 //! `0.0`) si elle est `> 0.0`, sinon `1.0` ; `echelle` la même règle que plus haut. C'est la tache d'agent sur les
 //! tubes.
 //!
+//! # Ce que fait l'étape 3 : le pont
+//!
+//! Un scénario peut décrire un blob qui passe un pont, jour après jour (voir `crate::habituation`). Un scénario qui a
+//! au moins une directive `pont`, `blob`, `substance` ou `jour` est un scénario **de pont**. Il lui faut ces
+//! directives, dans n'importe quel ordre (mais les `jour` se jouent dans l'ordre du fichier) :
+//!
+//! ```text
+//! source <x> <y> <etage>                            l'ancienne nourriture, où le blob est posé chaque matin (une fois)
+//! puits <x> <y> <etage>                             la nouvelle nourriture (une fois)
+//! pas <nombre> <h>                                  <nombre> pas PAR JOUR, chacun de durée <h> (une fois)
+//! pont <x0> <y0> <x1> <y1> <etage>                  le rectangle des cases du pont, bornes comprises (une fois)
+//! blob <cases> <debit>                              le nombre de cases du blob et son débit (une fois)
+//! substance <nom> <aversion> <absorption> <perte>   une substance (de zéro à huit fois, noms différents)
+//! jour <nom> <concentration>                        un jour dont le pont porte cette substance
+//! jour gelose                                       un jour dont le pont est de gélose simple
+//! ```
+//!
+//! Il faut au moins un `jour`, et il en faut au plus 64. `mur` et `cout_etage` restent permis. Les entiers et les
+//! flottants se lisent comme plus haut (`Directive::entier`, `Directive::flottant`) ; `source`, `puits` et `pas` ont
+//! leurs règles habituelles, `pont` celles de `mur` ; `cases` est un entier de 2 à 65536 ; un `<nom>` est fait de 1 à
+//! 16 lettres minuscules ASCII (`a` à `z`), et n'est pas `gelose`. Les bornes, **comprises** sauf mention : `debit`
+//! dans `]0 ; 100]` (0 exclu), `aversion` dans `[0 ; 0,99]`, `absorption` dans `[0 ; 100]`, `perte` dans `[0 ; 10]`,
+//! `concentration` dans `]0 ; 1]` (0 exclu). Là où 0 est permis, `-0` l'est aussi : il est lu `-0.0` et son signe
+//! compte dans l'empreinte (comme pour `agent`).
+//!
+//! **Les erreurs** sont toujours `ErreurLancer::DirectiveInconnue(ligne)`, rendues avant tout calcul. La ligne rendue,
+//! dans cet ordre de priorité :
+//! 1. la **première directive fautive** dans l'ordre du fichier : une directive inconnue, au mauvais nombre
+//!    d'arguments, mal écrite ou hors bornes ; le second `source`, `puits`, `pas`, `pont` ou `blob` ; la seconde
+//!    `substance` d'un même nom ; une neuvième `substance` ; un soixante-cinquième `jour` ; et les directives des
+//!    autres familles, chacune selon ses propres règles plus haut (ses arguments, ses bornes, ses doublons, son
+//!    nombre), sans celles qui mêlent deux familles (le point 2 les remplace). Un `jour` dont le nom n'est celui
+//!    d'aucune `substance` n'est pas fautif ici : voir le point 5 ;
+//! 2. sinon, la première directive d'une autre famille : `nourriture`, `debit`, `loi`, `agent` ou `stimulus` ;
+//! 3. sinon, si `source` et `puits` désignent le même nœud, la ligne de celle des deux qui vient **en second** ;
+//! 4. sinon, s'il manque `source`, `puits`, `pas`, `pont`, `blob` ou tout `jour` : la **première directive restante**
+//!    du fichier (la première de `scenario.directives`) ;
+//! 5. sinon, le premier `jour` dont le nom n'est celui d'aucune `substance` du fichier (avant ou après lui) ;
+//! 6. sinon, les erreurs de `labyrinthe::construire`, comme pour des tubes : `PuitsMure` rend la ligne de `puits`, les
+//!    autres celle de `source` ;
+//! 7. sinon, celles de `habituation` : `Arene::new` (une des deux nourritures est sur le pont) rend la ligne de
+//!    `pont` ; `Protocole::new` rend celle de la `substance` de rang `i` pour `Substance(i)` (la première du fichier a
+//!    le rang 0), celle de `pas` pour `Jours` (zéro pas par jour), et celle de `blob` pour toute autre (le blob plus
+//!    grand que l'arène, déjà sur le pont au matin, ou trop rapide).
+//!
+//! **La simulation.** `graphe` est le graphe du plan ; une case du plan est sur le pont si elle est dans le rectangle.
+//! `Protocole::new(Arene::new(graphe, pont, source, puits)?, Reglage { cases, debit, h }, substances, jours, nombre)`,
+//! puis `avancer` jusqu'au bout : `nombre` pas par jour, donc `nombre × (nombre de jours)` pas en tout. **Aucun
+//! tirage** : `alea = Alea::new(graine)` reste tel quel, la graine n'entre que dans l'empreinte. Aucun pas ne peut
+//! échouer.
+//!
+//! **L'écriture canonique de l'état d'un pont.** L'empreinte est le SHA-256 de cette suite d'octets (tous les entiers
+//! en petit-boutiste) ; `p` est le nombre de cases du plan qui sont sur le pont, `s` le nombre de substances, `j` le
+//! nombre de jours, `f` le nombre de jours finis, `c` le nombre de cases du blob. Un `entree` ou un `sortie` vide
+//! s'écrit `u32::MAX`.
+//!
+//! ```text
+//! 8 octets          l'étiquette ASCII "PHYSAR04"  (50 48 59 53 41 52 30 34)
+//! ...               graphe.octets()  (le graphe du plan)
+//! 4 + 4 octets      les nœuds source et puits dans le plan, en u32
+//! 4 octets          p, en u32 ; puis 4 octets × p : les cases du pont, par indice croissant, en u32
+//! 4 + 8 octets      c, en u32 ; debit.to_bits(), en u64
+//! 4 + 8 octets      les pas par jour (le <nombre> de la directive `pas`), en u32 ; h.to_bits(), en u64
+//! 4 octets          s, en u32 ; puis 24 octets × s : aversion, absorption, perte, to_bits() en u64, dans l'ordre du
+//!                   fichier
+//! 4 octets          j, en u32 ; puis 12 octets × j : le rang de la substance du jour, en u32 (u32::MAX pour la
+//!                   gélose), et sa concentration, to_bits() en u64 (0.0 pour la gélose)
+//! 4 octets          f, en u32 ; puis (8 + 8 s) octets × f : entree et sortie de la journée, en u32, et ses teneurs du
+//!                   soir, to_bits() en u64
+//! 4 + 8 octets      du passage en cours : son temps, en u32 ; son avance, to_bits() en u64
+//! 4 + 4 octets      son entree et sa sortie, en u32
+//! 4 octets × c      ses cases, par indice croissant, en u32
+//! 8 octets × s      ses teneurs, to_bits() en u64
+//! 16 octets         alea.octets(), le générateur tout juste amorcé
+//! ```
+//!
+//! Le passage en cours est `Protocole::passage()` : au bout, celui du dernier jour, au soir. Les noms des substances
+//! n'y sont pas. Les états des autres familles (`PHYSAR00` à `PHYSAR03`) ne changent pas, leurs empreintes non plus.
+//!
+//! **Les mesures d'un pont.** Un en-tête, puis **une ligne par jour fini**, écrite à son dernier pas :
+//!
+//! ```text
+//! jour,pont,concentration,entree,traversee,teneur_<nom de la 1re substance>,teneur_<nom de la 2e>…\n
+//! <j>,<nom>,<concentration>,<entree>,<traversee>,<teneur>,<teneur>…\n          pour j = 1, 2, …
+//! ```
+//!
+//! `<j>` compte les jours à partir de 1 ; `<nom>` est celui de la substance du jour, ou `gelose` ; `<concentration>`
+//! par `format!("{:.6}", …)` (`0.000000` pour la gélose) ; `<entree>` et `<traversee>` (`Journee::traversee`) en
+//! décimal, ou rien (deux virgules qui se suivent) si le blob n'est pas entré ou n'est pas sorti ; chaque `<teneur>`
+//! est celle du soir, par `format!("{:.9}", …)`. Sans substance, l'en-tête finit après `traversee`, et chaque ligne
+//! après `<traversee>`.
+//!
+//! **L'aperçu d'un pont.** Le PNG de `Protocole::apercu(echelle)` : une photo par jour, toutes prises à la même heure ;
+//! `echelle` suit la même règle que plus haut (`TL` est la largeur de `rendu::treillis(&graphe)`). La planche a un
+//! point par case quand le treillis en a deux : l'image est donc environ deux fois plus étroite que celles des autres
+//! familles, et plus haute, avec un jour sous l'autre.
+//!
 //! # Le déroulé pas à pas (étape 5)
 //!
 //! [`lancer`] mène un [`Deroule`] au bout : `Deroule::new(scenario, graine)`, puis `avancer()` jusqu'à ce qu'il rende
@@ -336,25 +433,30 @@
 //!   rend les mêmes erreurs `ErreurLancer::DirectiveInconnue(ligne)` (voir « Les erreurs ») : la lecture des
 //!   directives, le plan, les stimuli, puis le générateur `Alea::new(graine)` et l'état de départ : avec un `agent`,
 //!   la mémoire seule au hasard (`Memoire::au_hasard`) ; sinon les tubes (`Tubes::au_hasard`) ou le réseau
-//!   (`Reseau::au_hasard`). Un scénario sans directive (l'étape 0) donne un déroulé de **zéro** pas.
+//!   (`Reseau::au_hasard`) ; pour un pont, le protocole à son premier matin. Un scénario sans directive (l'étape 0)
+//!   donne un déroulé de **zéro** pas.
 //! - `avancer()` joue le pas numéro `temps()` exactement comme [`lancer`] le joue (la ligne de mesures d'avant le pas,
-//!   le tirage de la paire pour un réseau, les apports des stimuli), puis `temps()` grandit de 1 : il rend `Ok(true)`.
+//!   le tirage de la paire pour un réseau, les apports des stimuli ; pour un pont, la ligne d'un jour s'écrit après
+//!   son dernier pas), puis `temps()` grandit de 1 : il rend `Ok(true)`.
 //!   Quand `temps() == nombre()`, il ne fait rien et rend `Ok(false)`. Si le pas `t` échoue, il rend
 //!   `Err(ErreurLancer::Calcul(t))` et **tout** reste celui d'avant ce pas, le générateur compris (même si la paire
 //!   d'un réseau était déjà tirée) : les conductivités, les concentrations, les mesures, le dernier pas et
 //!   l'empreinte ne bougent pas. Le déroulé est alors **arrêté** : chaque appel suivant rend la même erreur, sans rien
 //!   changer.
-//! - `temps()` (de 0 à `nombre()`), `nombre()` (le `nombre` de la directive `pas`, 0 pour la grille seule), `grille()`
-//!   (la grille du scénario), `graphe()` (le graphe du **plan** : les murs retirés, seule la composante du puits gardée
-//!   (pour un réseau, celle de la 2e nourriture), ses nœuds renumérotés ; pour la grille seule, `grille.graphe()`),
-//!   `murs()` (les murs du scénario, dans l'ordre du fichier), `nourritures()` (des indices de nœud du plan :
-//!   `[source, puits]` pour des tubes, les nourritures par rang pour un réseau, rien pour la grille seule) et `arret()`
-//!   (`Some(ErreurLancer::Calcul(t))` une fois arrêté, sinon `None`).
-//! - `conductivites()` : les conductivités actuelles, une par arête (vide pour la grille seule). `concentrations()` :
-//!   celles de l'agent, une par nœud, `None` sans agent. `dernier_pas()` : la source, le puits et l'`Etat` (pressions
-//!   et flux, calculés avec les conductivités **d'avant** le pas) du dernier pas joué, `None` avant le premier.
+//! - `temps()` (de 0 à `nombre()`), `nombre()` (le `nombre` de la directive `pas`, 0 pour la grille seule, et pour un
+//!   pont ce nombre fois celui des jours), `grille()` (la grille du scénario), `graphe()` (le graphe du **plan** : les
+//!   murs retirés, seule la composante du puits gardée (pour un réseau, celle de la 2e nourriture), ses nœuds
+//!   renumérotés ; pour la grille seule, `grille.graphe()`), `murs()` (les murs du scénario, dans l'ordre du fichier),
+//!   `nourritures()` (des indices de nœud du plan : `[source, puits]` pour des tubes ou un pont, les nourritures par
+//!   rang pour un réseau, rien pour la grille seule) et `arret()` (`Some(ErreurLancer::Calcul(t))` une fois arrêté,
+//!   sinon `None`).
+//! - `conductivites()` : les conductivités actuelles, une par arête (vide pour la grille seule et pour un pont, qui n'a
+//!   pas de tubes). `concentrations()` : celles de l'agent, une par nœud, `None` sans agent. `dernier_pas()` : la
+//!   source, le puits et l'`Etat` (pressions et flux, calculés avec les conductivités **d'avant** le pas) du dernier
+//!   pas joué, `None` avant le premier, et toujours `None` pour un pont. `protocole()` : le protocole d'un pont, `None`
+//!   pour les autres familles.
 //! - `empreinte()` : le SHA-256 de l'écriture canonique de l'état **actuel**, écrite comme plus haut pour sa famille
-//!   (`PHYSAR00` à `PHYSAR03` ; pour les familles qui les écrivent, le `nombre` et le `h` du scénario, quel que soit
+//!   (`PHYSAR00` à `PHYSAR04` ; pour les familles qui les écrivent, le `nombre` et le `h` du scénario, quel que soit
 //!   `temps()`). Quand `temps() == nombre()`, c'est l'empreinte de [`lancer`].
 //! - `sortie()` : la [`Sortie`] de [`lancer`] (empreinte, mesures, aperçu) quand le déroulé est au bout
 //!   (`temps() == nombre()`, sans arrêt), sinon `None`.
@@ -367,6 +469,7 @@
 use crate::alea::Alea;
 use crate::empreinte::sha256_hex;
 use crate::graphe::{Graphe, Grille};
+use crate::habituation::Protocole;
 use crate::image::ecrire_png;
 use crate::labyrinthe::{CoutEtage, ErreurLabyrinthe, FACTEUR_MAX, FACTEUR_MIN, Mur, Plan, construire};
 use crate::mesures::tubes_vifs;
@@ -1178,6 +1281,11 @@ impl Deroule {
     /// pour la grille seule.
     pub fn nourritures(&self) -> &[usize] {
         &self.nourritures
+    }
+
+    /// Le protocole d'un pont, à son pas actuel ; `None` pour les autres familles.
+    pub fn protocole(&self) -> Option<&Protocole> {
+        todo!()
     }
 
     /// Les conductivités actuelles, une par arête du plan (vide pour la grille seule).
