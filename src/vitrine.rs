@@ -38,7 +38,7 @@
 //!
 //! # Les huit scénarios
 //!
-//! Les scénarios du dépôt sont embarqués dans le module (`include_str!`), dans cet ordre :
+//! Huit scénarios du dépôt sont embarqués dans le module (`include_str!`), dans cet ordre :
 //!
 //! | numéro | fichier                         |
 //! |--------|---------------------------------|
